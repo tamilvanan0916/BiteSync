@@ -1,0 +1,28 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.token.json
+*_tokens.json
+*credentials*.json
+*secret*.json
+*.pem
+*.key
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Local data
+backend/data/
+*.db
+*.sqlite3
+
+# Editors and OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
