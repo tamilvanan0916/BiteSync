@@ -30,7 +30,10 @@ import {
   FOOD_CATEGORIES,
   MOCK_COUPONS,
 } from "./data/mockData";
-import { IS_MOCK_MODE as mock } from "./services/api";
+import { ComboRoutes, ModeBar } from "./combos/Portal";
+import { intelligence } from "./combos/service";
+import { revalidate } from "./combos/matcher";
+import { IS_MOCK_MODE as configuredMock } from "./services/api";
 import { TRACKING_STAGES } from "./services/mockService";
 import * as server from "./services/backend";
 import { create, join, bill, change } from "./services/orders";
@@ -39,7 +42,7 @@ import { catalogPhoto, handleImageError } from "./utils/imageFallback";
 
 const Context = createContext(null),
   useShop = () => useContext(Context);
-const key = "bs-campus-v2";
+const key = configuredMock ? "bs-campus-v2" : "bs-combo-sandbox-v1";
 const read = () => JSON.parse(localStorage.getItem(key) || "{}");
 const Action = ({ to, children, light }) => (
   <Link className={"btn " + (light ? "light" : "")} to={to}>
@@ -47,6 +50,7 @@ const Action = ({ to, children, light }) => (
   </Link>
 );
 function Photo({ item }) {
+  const { mock } = useShop();
   return (
     <img
       alt={item.name}
@@ -56,6 +60,20 @@ function Photo({ item }) {
   );
 }
 export default function App() {
+  const { pathname } = useLocation();
+  const portal = /^\/(partner|smart-combos|combo-details)(\/|$)/.test(pathname);
+  const demo = portal || sessionStorage.getItem("bs-combo-view") === "1";
+  useEffect(() => {
+    if (portal && !configuredMock) sessionStorage.setItem("bs-combo-view", "1");
+  }, [portal]);
+  return (
+    <Workspace
+      key={String(configuredMock || demo)}
+      mock={configuredMock || demo}
+    />
+  );
+}
+function Workspace({ mock }) {
   const [data, set] = useState(() => (mock ? read() : {})),
     [catalog, load] = useState(
       mock
@@ -78,12 +96,21 @@ export default function App() {
   const campus = data.campus || catalog?.campuses[0]?.id,
     rows = catalog?.rows.filter((r) => mock || r.campus_id === campus) || [],
     r = rows.find((x) => x.id === g?.rid);
+  useEffect(() => {
+    if (!mock) return;
+    function sync(e) {
+      if (e.key === key && e.newValue) set(read());
+    }
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, [mock]);
   function save(next) {
     if (mock) localStorage.setItem(key, JSON.stringify(next));
     set(next);
   }
   function update(next) {
     setSyncError("");
+    if (mock) next = revalidate(next, intelligence.offers(data));
     const id = mock ? next.code : next.group_id;
     save({
       ...data,
@@ -232,6 +259,7 @@ export default function App() {
     <Context.Provider
       value={{
         data,
+        mock,
         save,
         catalog,
         rows,
@@ -260,6 +288,7 @@ export default function App() {
               ["dashboard", "Dashboard"],
               ["food", "Explore"],
               ["analytics", "Savings"],
+              ["smart-combos", "Smart Combos"],
             ].map(([path, name]) => (
               <NavLink key={path} to={"/" + path}>
                 {name}
@@ -274,6 +303,7 @@ export default function App() {
         </nav>
       </header>
       <main aria-busy={busy}>
+        <ModeBar sandbox={mock && !configuredMock} />
         <div className="row meta">
           <span>
             <MapPin size={16} />
@@ -334,6 +364,9 @@ export default function App() {
           )
         ) : (
           <Routes>
+            <Route path="/smart-combos" element={<ComboRoutes />} />
+            <Route path="/combo-details/:id" element={<ComboRoutes />} />
+            <Route path="/partner/*" element={<ComboRoutes />} />
             <Route path="/" element={<Home />} />
             <Route path="/dashboard" element={<Home dashboard />} />
             <Route path="/food" element={<Explore />} />
@@ -406,6 +439,7 @@ function Campus() {
   );
 }
 function Home({ dashboard }) {
+  const { mock } = useShop();
   const { g, b, history, rows } = useShop();
   return (
     <>
@@ -494,6 +528,7 @@ function Home({ dashboard }) {
   );
 }
 function Card({ x }) {
+  const { mock } = useShop();
   return (
     <Link className="card" to={"/menu/" + x.id}>
       <Photo item={x} />
@@ -543,6 +578,7 @@ export function filter(rows, q, cat, flags, sort) {
     );
 }
 function Explore() {
+  const { mock } = useShop();
   const { rows, campus } = useShop(),
     [q, Q] = useState(""),
     [cat, C] = useState(""),
@@ -646,6 +682,7 @@ function Explore() {
   );
 }
 function GroupForm({ joining }) {
+  const { mock } = useShop();
   const { rows, groups, update, campus, nav, run, g } = useShop(),
     [code, set] = useState("");
   const preview = mock ? groups[code] : undefined,
@@ -762,6 +799,7 @@ function GroupForm({ joining }) {
   );
 }
 function Switch() {
+  const { mock } = useShop();
   const { g, update } = useShop();
   return mock ? (
     <label>
@@ -783,6 +821,7 @@ function Switch() {
   );
 }
 function Qty({ item }) {
+  const { mock } = useShop();
   const { g, run, update, mutate, say } = useShop();
   const line = g.items.find((i) => i.id === item.id && i.memberId === g.active);
   function edit(d) {
@@ -809,6 +848,7 @@ function Qty({ item }) {
   );
 }
 function Menu() {
+  const { mock } = useShop();
   const { rows, g, b, run } = useShop(),
     id = useLocation().pathname.split("/").pop(),
     x = rows.find((r) => r.id === id);

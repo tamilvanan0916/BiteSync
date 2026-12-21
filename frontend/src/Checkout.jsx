@@ -2,13 +2,14 @@
 import { useShop, Action, Actions, Switch, Qty } from "./App";
 import { Copy, CheckCircle2 } from "lucide-react";
 import { MOCK_COUPONS } from "./data/mockData";
-import { IS_MOCK_MODE as mock } from "./services/api";
+import { ComboSuggestion } from "./combos/Student";
 import { TRACKING_STAGES } from "./services/mockService";
 import * as server from "./services/backend";
 import { bill } from "./services/orders";
 import { formatPaise as money } from "./utils/currency";
 export { Cart, Tracking, History, Analytics };
 function Cart({ page }) {
+  const { mock } = useShop();
   const { g, b, r, update, run, nav, say, mutate, leave } = useShop();
   const dialog = useRef(null);
   const host = g.members.find((m) => m.isHost),
@@ -27,7 +28,8 @@ function Cart({ page }) {
     )
       return;
     run(async () => {
-      if (mock) update({ ...g, date: Date.now(), closed: true, step: 0 });
+      if (mock)
+        update({ ...g, date: Date.now(), receipt: b, closed: true, step: 0 });
       else await mutate("finalize", undefined, "POST");
       nav("/tracking");
     });
@@ -133,6 +135,7 @@ function Cart({ page }) {
         </p>
       )}
       <Switch />
+      {mock && <ComboSuggestion cart={cart} />}
       <div className="columns">
         <div>
           {b.memberBreakdowns.map((m) => (
@@ -163,13 +166,23 @@ function Cart({ page }) {
                 <>
                   <p>
                     Food {money(m.foodSubtotalPaise)}{" "}
-                    {g.splitMode !== "equal" &&
+                    {!g.combo &&
+                      g.splitMode !== "equal" &&
                       " · Delivery " +
                         money(m.deliverySharePaise) +
                         (mock
                           ? " · Discount " + money(m.discountSharePaise || 0)
                           : "")}
                   </p>
+                  {mock && g.combo && (
+                    <p className="online">
+                      {g.splitMode === "equal" ? "Before equal split · " : ""}
+                      Combo discount {money(m.discountSharePaise)} · Other
+                      discounts ₹0 · Delivery {money(m.deliverySharePaise)} ·
+                      Savings vs solo{" "}
+                      {money(m.foodSubtotalPaise + 3000 - m.payablePaise)}
+                    </p>
+                  )}
                   <div className="row">
                     <b>Owes {money(m.payablePaise)}</b>
                     {cart && mock && g.active === m.memberId && (
@@ -211,6 +224,7 @@ function Cart({ page }) {
                 <option value="equal">Equal split</option>
               </select>
               <select
+                disabled={!!g.combo}
                 aria-label="Coupon"
                 value={g.coupon || ""}
                 onChange={(e) =>
@@ -233,7 +247,14 @@ function Cart({ page }) {
           {[
             ["Food", b.foodSubtotalPaise],
             ["Delivery estimate", b.sharedDeliveryPaise],
-            ...(mock ? [["Discount", -(b.discountPaise || 0)]] : []),
+            ...(mock
+              ? [
+                  [
+                    g.combo ? "Combo discount" : "Discount",
+                    -(b.discountPaise || 0),
+                  ],
+                ]
+              : []),
             ["Total payable", b.finalGroupTotalPaise],
           ].map(([label, n]) => (
             <div className="row line" key={label}>
@@ -289,6 +310,7 @@ function Cart({ page }) {
   );
 }
 function Tracking() {
+  const { mock } = useShop();
   const { g, update, b } = useShop();
   if (!mock)
     return (
@@ -377,6 +399,7 @@ function History({ list }) {
   ));
 }
 function Analytics() {
+  const { mock } = useShop();
   const { history, groups, update, nav } = useShop();
   const total = history.reduce((a, x) => a + bill(x).finalGroupTotalPaise, 0),
     months = {};

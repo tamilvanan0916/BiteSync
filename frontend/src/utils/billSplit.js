@@ -57,6 +57,7 @@ export function calculateBillSplit({
   items = [],
   sharedDeliveryPaise = SIMULATED_SHARED_DELIVERY_PAISE,
   discountPaise = 0,
+  discountWeights,
   taxPaise = 0,
   splitMode = 'item_wise',
   soloDeliveryPaise = ASSUMED_SOLO_DELIVERY_PAISE,
@@ -131,7 +132,7 @@ export function calculateBillSplit({
   // Allocate tax & discount proportionally to food subtotal
   const foodWeights = activeMembers.map((m) => memberSubtotals.get(m.id) || 0);
   const taxShares = allocateLargestRemainder(effectiveTax, foodWeights);
-  const discountShares = allocateLargestRemainder(effectiveDiscount, foodWeights);
+  const discountShares = allocateLargestRemainder(effectiveDiscount, discountWeights ? activeMembers.map(m=>discountWeights[members.indexOf(m)]) : foodWeights);
 
   // Equal split shares of final total
   const equalTotalShares = allocateLargestRemainder(finalGroupTotalPaise, equalWeights);

@@ -1,4 +1,5 @@
-﻿import { calculateBillSplit } from "../utils/billSplit";
+import { match } from "../combos/matcher";
+import { calculateBillSplit } from "../utils/billSplit";
 import { MOCK_COUPONS } from "../data/mockData";
 export function create(fields) {
   if (!Number.isInteger(fields.max) || fields.max < 1 || fields.max > 10)
@@ -23,6 +24,11 @@ export function join(g, name) {
 }
 export function bill(g) {
   if (g.bill) return g.bill;
+  if (g.receipt) return g.receipt;
+  if (g.combo) {
+    const offer = match({ ...g, closed: false, combo: null }, g.combo);
+    if (offer) return offer.after;
+  }
   const sum = g.items.reduce((a, i) => a + i.pricePaise * i.quantity, 0);
   const c = MOCK_COUPONS.find(
     (x) => x.code === g.coupon && sum >= x.minOrderPaise,
