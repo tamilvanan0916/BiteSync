@@ -1,8 +1,9 @@
-﻿import { useRef } from "react";
+﻿import { useRef, useState } from "react";
 import { useShop, Action, Actions, Switch, Qty } from "./App";
 import { Copy, CheckCircle2 } from "lucide-react";
 import { MOCK_COUPONS } from "./data/mockData";
 import { ComboSuggestion } from "./combos/Student";
+import { smartComboApi, normalizeSmartComboError } from "./combos/apiAdapter";
 import { TRACKING_STAGES } from "./services/mockService";
 import * as server from "./services/backend";
 import { bill } from "./services/orders";
@@ -135,10 +136,13 @@ function Cart({ page }) {
         </p>
       )}
       <Switch />
-      {mock && <ComboSuggestion cart={cart} />}
+      <ComboSuggestion cart={cart} />
       <div className="columns">
         <div>
-          {b.memberBreakdowns.map((m) => (
+          {b.memberBreakdowns.map((m) => {
+            const liveCombo = !mock && g.comboSavings?.combo_applied ? g.comboSavings : null;
+            const cm = liveCombo?.members?.find((x) => x.member_id === m.memberId);
+            return (
             <section key={m.memberId}>
               <div className="row">
                 <span>
@@ -167,6 +171,7 @@ function Cart({ page }) {
                   <p>
                     Food {money(m.foodSubtotalPaise)}{" "}
                     {!g.combo &&
+                      !cm &&
                       g.splitMode !== "equal" &&
                       " · Delivery " +
                         money(m.deliverySharePaise) +
@@ -183,8 +188,19 @@ function Cart({ page }) {
                       {money(m.foodSubtotalPaise + 3000 - m.payablePaise)}
                     </p>
                   )}
+                  {cm && (
+                    <p className="online">
+                      Combo discount −{money(cm.combo_discount_paise)} · After
+                      discount {money(cm.discounted_food_subtotal_paise)} ·
+                      Delivery {money(cm.allocated_shared_charge_paise)} · Est.
+                      savings {money(cm.estimated_total_savings_paise)}
+                    </p>
+                  )}
                   <div className="row">
-                    <b>Owes {money(m.payablePaise)}</b>
+                    <b>
+                      Owes{" "}
+                      {money(cm ? cm.final_payable_paise : m.payablePaise)}
+                    </b>
                     {cart && mock && g.active === m.memberId && (
                       <button
                         onClick={() =>
@@ -207,7 +223,8 @@ function Cart({ page }) {
                 <p>No items · Excluded from charges</p>
               )}
             </section>
-          ))}
+            );
+          })}
         </div>
         <section>
           <h2>Group bill</h2>
@@ -244,32 +261,52 @@ function Cart({ page }) {
               </select>
             </>
           )}
-          {[
-            ["Food", b.foodSubtotalPaise],
-            ["Delivery estimate", b.sharedDeliveryPaise],
-            ...(mock
+          {(() => {
+            const liveCombo =
+              !mock && g.comboSavings?.combo_applied ? g.comboSavings : null;
+            const rows = liveCombo
               ? [
-                  [
-                    g.combo ? "Combo discount" : "Discount",
-                    -(b.discountPaise || 0),
-                  ],
+                  ["Food (before combo)", liveCombo.food_subtotal_before_discount_paise],
+                  ["Combo discount", -liveCombo.applied_discount_paise],
+                  ["Food (after combo)", liveCombo.food_subtotal_after_discount_paise],
+                  ["Delivery estimate", liveCombo.shared_charge_paise],
+                  ["Total payable", liveCombo.final_group_total_paise],
                 ]
-              : []),
-            ["Total payable", b.finalGroupTotalPaise],
-          ].map(([label, n]) => (
-            <div className="row line" key={label}>
-              {label}
-              <b>{money(n)}</b>
-            </div>
-          ))}
+              : [
+                  ["Food", b.foodSubtotalPaise],
+                  ["Delivery estimate", b.sharedDeliveryPaise],
+                  ...(mock
+                    ? [
+                        [
+                          g.combo ? "Combo discount" : "Discount",
+                          -(b.discountPaise || 0),
+                        ],
+                      ]
+                    : []),
+                  ["Total payable", b.finalGroupTotalPaise],
+                ];
+            return rows.map(([label, n]) => (
+              <div className="row line" key={label}>
+                {label}
+                <b>{money(n)}</b>
+              </div>
+            ));
+          })()}
           <p>
             Taxes unavailable ·{" "}
             {mock
               ? "Assumes ₹30 per separate delivery and no solo discount."
-              : "FastAPI allocates delivery by food subtotal. Discounts and equal split are unavailable."}
+              : g.comboSavings?.combo_applied
+                ? "Authoritative post-combo totals from FastAPI /combo-savings. Delivery savings remain simulated/assumed."
+                : "FastAPI allocates delivery by food subtotal. Equal split is mock-only."}
           </p>
           <h3>
-            Estimated savings {money(b.savings.estimatedTotalSavingsPaise)}
+            Estimated savings{" "}
+            {money(
+              !mock && g.comboSavings?.combo_applied
+                ? g.comboSavings.total_estimated_savings_paise
+                : b.savings.estimatedTotalSavingsPaise,
+            )}
           </h3>
           {!g.items.length ? (
             <p>
@@ -311,40 +348,130 @@ function Cart({ page }) {
 }
 function Tracking() {
   const { mock } = useShop();
-  const { g, update, b } = useShop();
-  if (!mock)
+  const { g, update, b, say } = useShop();
+  const [mealPeriod, setMealPeriod] = useState("dinner");
+  const [completion, setCompletion] = useState(null);
+  const [cmpErr, setCmpErr] = useState("");
+  const [cmpBusy, setCmpBusy] = useState(false);
+  if (!mock) {
+    const liveCombo = g.comboSavings?.combo_applied ? g.comboSavings : null;
+    const host = g.members.find((m) => m.isHost);
+    const isOwner = host && g.active === host.id;
+    async function recordCompletion() {
+      if (cmpBusy) return;
+      setCmpBusy(true);
+      setCmpErr("");
+      try {
+        const res = await smartComboApi.recordSimulatedCompletion(
+          g.group_id,
+          mealPeriod,
+          g.member_token,
+        );
+        setCompletion(res);
+        say(
+          res.already_recorded
+            ? "Simulated completion already recorded."
+            : "Simulated completion recorded.",
+        );
+      } catch (e) {
+        setCmpErr(normalizeSmartComboError(e).message);
+      } finally {
+        setCmpBusy(false);
+      }
+    }
     return (
       <section>
-        <small className="source online">Group closed · Read only</small>
+        <small className="source online">
+          Group closed · Read only{liveCombo?.snapshot ? " · Snapshot frozen" : ""}
+        </small>
         <h1>Finalized bill</h1>
         <h2>
-          {g.name} · {money(b.finalGroupTotalPaise)}
+          {g.name} ·{" "}
+          {money(
+            liveCombo ? liveCombo.final_group_total_paise : b.finalGroupTotalPaise,
+          )}
         </h2>
-        <p>
-          Food {money(b.foodSubtotalPaise)} · Shared delivery{" "}
-          {money(b.sharedDeliveryPaise)} · Estimated savings{" "}
-          {money(b.savings.estimatedTotalSavingsPaise)}
-        </p>
-        {b.memberBreakdowns.map((m) => (
-          <div className="row line" key={m.memberId}>
-            <div>
-              <b>{m.memberName}</b>
-              <p>
-                {m.counted
-                  ? "Food " +
-                    money(m.foodSubtotalPaise) +
-                    " · Delivery " +
-                    money(m.deliverySharePaise)
-                  : "No items"}
-              </p>
+        {liveCombo ? (
+          <p>
+            Food {money(liveCombo.food_subtotal_before_discount_paise)} − Combo{" "}
+            {money(liveCombo.applied_discount_paise)} ={" "}
+            {money(liveCombo.food_subtotal_after_discount_paise)} · Shared
+            delivery {money(liveCombo.shared_charge_paise)} · Estimated savings{" "}
+            {money(liveCombo.total_estimated_savings_paise)}
+          </p>
+        ) : (
+          <p>
+            Food {money(b.foodSubtotalPaise)} · Shared delivery{" "}
+            {money(b.sharedDeliveryPaise)} · Estimated savings{" "}
+            {money(b.savings.estimatedTotalSavingsPaise)}
+          </p>
+        )}
+        {b.memberBreakdowns.map((m) => {
+          const cm = liveCombo?.members?.find((x) => x.member_id === m.memberId);
+          return (
+            <div className="row line" key={m.memberId}>
+              <div>
+                <b>{m.memberName}</b>
+                <p>
+                  {m.counted
+                    ? cm
+                      ? "Food " +
+                        money(cm.food_subtotal_paise) +
+                        " − Combo " +
+                        money(cm.combo_discount_paise) +
+                        " · Delivery " +
+                        money(cm.allocated_shared_charge_paise)
+                      : "Food " +
+                        money(m.foodSubtotalPaise) +
+                        " · Delivery " +
+                        money(m.deliverySharePaise)
+                    : "No items"}
+                </p>
+              </div>
+              <b>Owes {money(cm ? cm.final_payable_paise : m.payablePaise)}</b>
             </div>
-            <b>Owes {money(m.payablePaise)}</b>
-          </div>
-        ))}
+          );
+        })}
+        {isOwner && g.status === "CLOSED" && (
+          <section className="suggest">
+            <strong>Record simulated completion (analytics demo)</strong>
+            <p>
+              Marks this closed group as a simulated completion event only — not
+              a real Swiggy order or delivery.
+            </p>
+            <div className="wrap">
+              <select
+                aria-label="Meal period"
+                value={mealPeriod}
+                onChange={(e) => setMealPeriod(e.target.value)}
+              >
+                <option value="breakfast">Breakfast</option>
+                <option value="lunch">Lunch</option>
+                <option value="snacks">Evening snacks</option>
+                <option value="dinner">Dinner</option>
+                <option value="late_night">Late night</option>
+              </select>
+              <button disabled={cmpBusy} onClick={recordCompletion}>
+                {cmpBusy ? "Recording…" : "Record simulated completion"}
+              </button>
+            </div>
+            {cmpErr && <p role="alert">{cmpErr}</p>}
+            {completion && (
+              <p className="notice">
+                {completion.already_recorded ? "Already recorded" : "Recorded"} ·
+                Basket {completion.basket_id} · Food total (excl. delivery){" "}
+                {money(completion.total_paise)} ·{" "}
+                {completion.is_combo_driven ? "Combo-driven" : "Ordinary"} ·{" "}
+                {completion.data_source}
+              </p>
+            )}
+          </section>
+        )}
         <p>FastAPI saved this bill. No order, payment or delivery was made.</p>
         <Actions />
       </section>
     );
+  }
   return (
     <section>
       <h1>{g.name}</h1>

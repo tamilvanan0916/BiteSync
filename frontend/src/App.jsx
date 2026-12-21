@@ -60,18 +60,7 @@ function Photo({ item }) {
   );
 }
 export default function App() {
-  const { pathname } = useLocation();
-  const portal = /^\/(partner|smart-combos|combo-details)(\/|$)/.test(pathname);
-  const demo = portal || sessionStorage.getItem("bs-combo-view") === "1";
-  useEffect(() => {
-    if (portal && !configuredMock) sessionStorage.setItem("bs-combo-view", "1");
-  }, [portal]);
-  return (
-    <Workspace
-      key={String(configuredMock || demo)}
-      mock={configuredMock || demo}
-    />
-  );
+  return <Workspace key={String(configuredMock)} mock={configuredMock} />;
 }
 function Workspace({ mock }) {
   const [data, set] = useState(() => (mock ? read() : {})),
@@ -303,7 +292,7 @@ function Workspace({ mock }) {
         </nav>
       </header>
       <main aria-busy={busy}>
-        <ModeBar sandbox={mock && !configuredMock} />
+        <ModeBar sandbox={mock && !configuredMock} live={!mock} />
         <div className="row meta">
           <span>
             <MapPin size={16} />

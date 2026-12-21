@@ -1,7 +1,22 @@
 ﻿import { seeds, transition, valid } from "./catalog";
 import { analyze, synthetic, completed, unique } from "./analysis";
 import { revalidate } from "./matcher";
-// Local adapter only. A future authorized provider must supply both rules and server quotes.
+export {
+  smartComboApi,
+  fromBackendCombo,
+  fromBackendPattern,
+  fromBackendSuggestions,
+  fromBackendComboSavings,
+  getPartnerKey,
+  setPartnerKey,
+  clearPartnerKey,
+  normalizeSmartComboError,
+  toApiMealPeriod,
+  fromApiMealPeriod,
+  fromApiStatus,
+  toApiStatus,
+} from "./apiAdapter";
+// Local adapter preserved for mock mode (VITE_USE_MOCK=true); live mode uses smartComboApi (v0.7.0).
 export const intelligence = {
   history(data) {
     return unique([

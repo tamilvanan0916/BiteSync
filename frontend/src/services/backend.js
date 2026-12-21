@@ -64,6 +64,8 @@ export async function request(
       throw Error("Catalog session expired. Retry the catalog.");
     }
     throw Object.assign(Error(normalizeApiError(e).message), {
+      code: normalizeApiError(e).code,
+      status: normalizeApiError(e).status,
       offline: !e.response,
     });
   }
@@ -116,6 +118,7 @@ export async function menu(id) {
   } while (result.has_more);
   return items.map((i) => ({
     ...i,
+    menuItemId: i.id,
     id: i.swiggy_item_id,
     pricePaise: i.price_paise,
     isVeg: i.is_veg,
@@ -144,6 +147,17 @@ export async function refresh(session, signal) {
     throw Error(
       "Cart changed during refresh. Refresh again for the latest bill.",
     );
+  // Fetch authoritative post-combo totals without breaking pre-combo /split invariants.
+  let comboSavings = null;
+  let comboSavingsError = null;
+  if (g.status !== "CANCELLED") {
+    try {
+      comboSavings = await read("/combo-savings");
+    } catch (e) {
+      if (e.expired) throw e;
+      comboSavingsError = e.message || "Could not load combo savings.";
+    }
+  }
   return {
     ...session,
     status: g.status,
@@ -181,5 +195,7 @@ export async function refresh(session, signal) {
         deliverySharePaise: m.allocated_shared_charge_paise,
       })),
     },
+    comboSavings,
+    comboSavingsError,
   };
 }

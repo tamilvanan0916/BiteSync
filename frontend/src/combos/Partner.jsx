@@ -9,6 +9,7 @@ import {
   GraduationCap,
 } from "lucide-react";
 import { useShop } from "../App";
+import { LivePartner } from "./LivePartner";
 import { intelligence } from "./service";
 import { defaults, metrics } from "./analysis";
 import {
@@ -216,6 +217,10 @@ function Record({ c, count }) {
   );
 }
 export default function Partner() {
+  const { mock } = useShop();
+  return mock ? <MockPartner /> : <LivePartner />;
+}
+function MockPartner() {
   const { data, save, say } = useShop();
   const tab = useLocation().pathname.split("/").at(-1);
   const [f, set] = useState({}),

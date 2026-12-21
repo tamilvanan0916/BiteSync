@@ -2,6 +2,7 @@
 import { Link } from "react-router-dom";
 import { Sparkles, Users, ArrowRight } from "lucide-react";
 import { useShop, Action } from "../App";
+import { LiveDiscovery, LiveDetails, LiveComboSuggestion } from "./LiveStudent";
 import { formatPaise as money } from "../utils/currency";
 import { create, join, change } from "../services/orders";
 import { intelligence } from "./service";
@@ -118,6 +119,10 @@ export function Select({ label, value, onChange, options }) {
   );
 }
 export function Discovery() {
+  const { mock } = useShop();
+  return mock ? <MockDiscovery /> : <LiveDiscovery />;
+}
+function MockDiscovery() {
   const { data, g, campus, save } = useShop();
   const open = g && !g.closed;
   const [f, set] = useState({});
@@ -277,6 +282,10 @@ export function Discovery() {
   );
 }
 export function Details({ id }) {
+  const { mock } = useShop();
+  return mock ? <MockDetails id={id} /> : <LiveDetails id={id} />;
+}
+function MockDetails({ id }) {
   const c = useOffers().find((x) => x.id === id);
   const { g } = useShop();
   const [owners, set] = useState({});
@@ -348,6 +357,14 @@ export function Details({ id }) {
   );
 }
 export function ComboSuggestion({ cart }) {
+  const { mock } = useShop();
+  return mock ? (
+    <MockComboSuggestion cart={cart} />
+  ) : (
+    <LiveComboSuggestion cart={cart} />
+  );
+}
+function MockComboSuggestion({ cart }) {
   const { g, update, run, say } = useShop();
   const offers = useOffers().filter((c) => eligible(g, c));
   const [hidden, hide] = useState("");

@@ -4,7 +4,7 @@ import { Store, GraduationCap } from "lucide-react";
 import { Discovery, Details } from "./Student";
 import "./combos.css";
 const Partner = lazy(() => import("./Partner"));
-export function ModeBar({ sandbox }) {
+export function ModeBar({ sandbox, live }) {
   const partner = useLocation().pathname.startsWith("/partner");
   return (
     <div className="rolebar">
@@ -17,9 +17,11 @@ export function ModeBar({ sandbox }) {
         </Link>
       </div>
       <small>
-        {sandbox
-          ? "Isolated combo demo · Local carts only · Roles are simulated"
-          : "Smart Combo demo · Role preview only"}
+        {live
+          ? "FastAPI v0.7.0 · Simulated catalog · Role preview only"
+          : sandbox
+            ? "Isolated combo demo · Local carts only · Roles are simulated"
+            : "Smart Combo demo · Role preview only"}
       </small>
       {sandbox && (
         <button
