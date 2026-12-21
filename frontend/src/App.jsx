@@ -1,0 +1,697 @@
+import { Cart, Tracking, History, Analytics } from "./Checkout";
+import { useState, useEffect, createContext, useContext } from "react";
+import {
+  Link,
+  NavLink,
+  useNavigate,
+  useLocation,
+  Routes,
+  Route,
+} from "react-router-dom";
+import {
+  ShoppingBag,
+  MapPin,
+  Users,
+  ArrowRight,
+  ChefHat,
+  Search,
+  Star,
+  Clock,
+  Copy,
+  CheckCircle2,
+  Plus,
+  Minus,
+  TicketPercent,
+} from "lucide-react";
+import {
+  CAMPUSES,
+  COLLECTION_POINTS,
+  MOCK_RESTAURANTS,
+  FOOD_CATEGORIES,
+  MOCK_COUPONS,
+} from "./data/mockData";
+import { IS_MOCK_MODE as mock } from "./services/api";
+import { TRACKING_STAGES } from "./services/mockService";
+import * as server from "./services/backend";
+import { create, join, bill, change } from "./services/orders";
+import { formatPaise as money } from "./utils/currency";
+import { handleImageError } from "./utils/imageFallback";
+
+const Context = createContext(null),
+  useShop = () => useContext(Context);
+const key = "bs-campus-v2";
+const read = () => JSON.parse(localStorage.getItem(key) || "{}");
+const Action = ({ to, children, light }) => (
+  <Link className={"btn " + (light ? "light" : "")} to={to}>
+    {children}
+  </Link>
+);
+function Photo({ item }) {
+  return (
+    <img
+      alt={item.name}
+      src={mock ? "/" + item.id + ".jpg" : "/rest_2.jpg"}
+      onError={(e) => handleImageError(e, "Food")}
+    />
+  );
+}
+export default function App() {
+  const [data, set] = useState(() => (mock ? read() : {})),
+    [catalog, load] = useState(
+      mock
+        ? {
+            campuses: CAMPUSES.map((id) => ({ id, name: id })),
+            rows: MOCK_RESTAURANTS,
+          }
+        : null,
+    );
+  const [error, fail] = useState(""),
+    [toast, say] = useState(""),
+    [busy, wait] = useState(false);
+  const nav = useNavigate(),
+    { pathname } = useLocation();
+  const groups = data.groups || {},
+    g = groups[data.current],
+    history = Object.values(groups)
+      .filter((x) => x.closed && x.date)
+      .sort((a, b) => b.date - a.date);
+  const campus = data.campus || catalog?.campuses[0]?.id,
+    rows = catalog?.rows.filter((r) => mock || r.campus_id === campus) || [],
+    r = rows.find((x) => x.id === g?.rid);
+  function save(next) {
+    if (mock) localStorage.setItem(key, JSON.stringify(next));
+    set(next);
+  }
+  function update(next) {
+    const id = mock ? next.code : next.group_id;
+    save({
+      ...data,
+      current: id,
+      campus: next.campus,
+      groups: { ...groups, [id]: next },
+    });
+  }
+  async function run(fn) {
+    fail("");
+    wait(true);
+    try {
+      const task = fn();
+      if (task?.then) await task;
+    } catch (e) {
+      fail(String(e.message));
+    } finally {
+      wait(false);
+    }
+  }
+  useEffect(() => {
+    if (!mock) run(async () => load(await server.catalog()));
+  }, []);
+  useEffect(() => {
+    if (catalog) fail("");
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  useEffect(() => {
+    const t = setTimeout(() => say(""), 2400);
+    return () => clearTimeout(t);
+  }, [toast]);
+  async function mutate(path, body, method) {
+    await server.request(
+      "groups/" + g.group_id + "/" + path,
+      body,
+      g.member_token,
+      method,
+    );
+    update(await server.refresh(g));
+  }
+  const b = g && bill(g);
+  return (
+    <Context.Provider
+      value={{
+        data,
+        save,
+        catalog,
+        rows,
+        g,
+        r,
+        b,
+        history,
+        campus,
+        groups,
+        update,
+        run,
+        mutate,
+        nav,
+        say,
+      }}
+    >
+      <header>
+        <nav>
+          <Link className="logo" to="/">
+            <ChefHat />
+            BITESYNC
+          </Link>
+          <div className="links">
+            {[
+              ["dashboard", "Dashboard"],
+              ["food", "Explore"],
+              ["analytics", "Savings"],
+            ].map(([path, name]) => (
+              <NavLink key={path} to={"/" + path}>
+                {name}
+              </NavLink>
+            ))}
+          </div>
+          <Action to="/cart">
+            <ShoppingBag size={18} />
+            Cart ·{" "}
+            {g && !g.closed ? g.items.reduce((n, i) => n + i.quantity, 0) : 0}
+          </Action>
+        </nav>
+      </header>
+      <main aria-busy={busy}>
+        <div className="row meta">
+          <span>
+            <MapPin size={16} />
+            {catalog?.campuses.find((x) => x.id === campus)?.name}
+          </span>
+          <small>
+            {mock ? "Local demo" : "FastAPI · simulated"} · Illustrative savings
+          </small>
+        </div>
+        {error && (
+          <div role="alert">
+            {error}{" "}
+            {catalog && <button onClick={() => fail("")}>Dismiss</button>}
+          </div>
+        )}
+        {busy && <div className="progress" />}
+        {toast && <aside role="status">{toast}</aside>}
+        {!catalog ? (
+          error ? (
+            <button
+              onClick={() => run(async () => load(await server.catalog()))}
+            >
+              Retry backend
+            </button>
+          ) : (
+            <div className="skeleton" />
+          )
+        ) : (
+          <Routes>
+            <Route path="/" element={<Home />} />
+            <Route path="/dashboard" element={<Home dashboard />} />
+            <Route path="/food" element={<Explore />} />
+            <Route path="/menu/:id" element={<Menu key={pathname} />} />
+            <Route path="/create" element={<GroupForm key="create" />} />
+            <Route path="/join" element={<GroupForm joining key="join" />} />
+            {["cart", "split", "review", "tracking"].map((page) => (
+              <Route
+                key={page}
+                path={"/" + page}
+                element={
+                  !g ? (
+                    <Empty />
+                  ) : g.closed ? (
+                    <Tracking />
+                  ) : (
+                    <Cart page={page} />
+                  )
+                }
+              />
+            ))}
+            <Route path="/analytics" element={<Analytics />} />
+            <Route path="*" element={<Empty />} />
+          </Routes>
+        )}
+      </main>
+      <footer>
+        TEAM SPARKS &nbsp; / &nbsp; BITESYNC · No real orders or payments
+      </footer>
+    </Context.Provider>
+  );
+}
+function Empty() {
+  return (
+    <section>
+      <h1>Start a group order</h1>
+      <p>Create a cart or join your friends with a code.</p>
+      <Actions />
+    </section>
+  );
+}
+function Actions() {
+  return (
+    <div className="wrap">
+      <Action to="/create">
+        <Users size={18} />
+        Create Group
+      </Action>
+      <Action light to="/join">
+        Join Group
+      </Action>
+    </div>
+  );
+}
+function Campus() {
+  const { catalog, campus, data, save, g } = useShop();
+  return (
+    <select
+      aria-label="Campus"
+      disabled={g && !g.closed}
+      value={campus}
+      onChange={(e) => save({ ...data, campus: e.target.value })}
+    >
+      {catalog.campuses.map((c) => (
+        <option key={c.id} value={c.id}>
+          {c.name}
+        </option>
+      ))}
+    </select>
+  );
+}
+function Home({ dashboard }) {
+  const { g, b, history, rows } = useShop();
+  return (
+    <>
+      {dashboard ? (
+        <>
+          <h1>
+            Welcome,{" "}
+            {g?.members.find((m) => m.id === g.active)?.name || "foodie"}!
+          </h1>
+          <Actions />
+          {g ? (
+            <section>
+              <h2>
+                {g.name} ·{" "}
+                {g.closed ? "Confirmed" : g.items.length + " cart lines"}
+              </h2>
+              <Link to="/cart">
+                {money(b.finalGroupTotalPaise)} total ·{" "}
+                {money(b.savings.estimatedTotalSavingsPaise)} estimated savings
+                →
+              </Link>
+            </section>
+          ) : (
+            <p>No active group</p>
+          )}
+          <Explore />
+          <h2>Recent orders</h2>
+          {history.length ? (
+            <History list={history.slice(0, 3)} />
+          ) : (
+            <p>No completed checkouts yet.</p>
+          )}
+        </>
+      ) : (
+        <>
+          <div className="hero">
+            <div>
+              <strong>THE CAMPUS FOOD CLUB</strong>
+              <h1>
+                Order Together.
+                <br />
+                <em>Save Together.</em>
+              </h1>
+              <p>
+                Bring your friends to one cart. Pick your own dishes, share
+                delivery and see exactly who owes what.
+              </p>
+              <Campus />
+              <div className="wrap">
+                <Action to="/food">
+                  Explore Food <ArrowRight size={18} />
+                </Action>
+                <Action light to="/create">
+                  Create Group
+                </Action>
+                <Link to="/join">Join Group</Link>
+              </div>
+            </div>
+            <div className="heroPic">
+              <img src="/rest_2.jpg" alt="Fresh pizza to share" />
+              <b>
+                <Users /> One cart · Up to 10 friends
+              </b>
+            </div>
+          </div>
+          <div className="row">
+            <h2>Campus favourites</h2>
+            <Link to="/food">View all →</Link>
+          </div>
+          <div className="grid">
+            {rows.slice(0, 3).map((x) => (
+              <Card key={x.id} x={x} />
+            ))}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+function Card({ x }) {
+  return (
+    <Link className="card" to={"/menu/" + x.id}>
+      <Photo item={x} />
+      <div>
+        <div className="row">
+          <b>{x.name}</b>
+          {x.rating && (
+            <small className="rating">
+              <Star size={13} fill="currentColor" />
+              {x.rating}
+            </small>
+          )}
+        </div>
+        <p>{x.cuisines.join(" · ")}</p>
+        <span>
+          <Clock size={15} />
+          {x.isAvailable ? x.deliveryTimeMins + " min" : "Closed"}{" "}
+          {mock && " · " + money(x.priceForTwoPaise) + " for two"}
+        </span>
+        {x.offerBadge && (
+          <strong>
+            <TicketPercent size={16} />
+            {x.offerBadge}
+          </strong>
+        )}
+      </div>
+    </Link>
+  );
+}
+export function filter(rows, q, cat, flags, sort) {
+  return rows
+    .filter(
+      (x) =>
+        [x.name, ...x.cuisines, ...(x.menu || []).map((i) => i.name)]
+          .join(" ")
+          .toLowerCase()
+          .includes(q.trim().toLowerCase()) &&
+        (!cat ||
+          x.cuisines.includes(cat) ||
+          x.menu?.some((i) => i.category === cat)) &&
+        (!flags.Veg || x.isVegOnly) &&
+        (!flags.Budget || x.priceForTwoPaise <= 35000) &&
+        (!flags.Offers || x.hasOffer),
+    )
+    .sort((a, b) =>
+      sort === "rating" ? b.rating - a.rating : a[sort] - b[sort],
+    );
+}
+function Explore() {
+  const { rows } = useShop(),
+    [q, Q] = useState(""),
+    [cat, C] = useState(""),
+    [flags, F] = useState({}),
+    [sort, S] = useState(mock ? "rating" : "deliveryTimeMins");
+  const found = filter(rows, q, cat, flags, sort);
+  return (
+    <>
+      <h2>Find your next bite</h2>
+      <label className="search">
+        <Search />
+        <input
+          placeholder="Search restaurants or cuisine"
+          value={q}
+          onChange={(e) => Q(e.target.value)}
+        />
+      </label>
+      <div className="wrap">
+        {(mock
+          ? FOOD_CATEGORIES.map((c) => c.label)
+          : ["All", ...new Set(rows.flatMap((r) => r.cuisines))]
+        ).map((c) => (
+          <button
+            key={c}
+            className={(cat || "All") === c ? "" : "light"}
+            onClick={() => C(c === "All" ? "" : c)}
+          >
+            {c}
+          </button>
+        ))}
+      </div>
+      <div className="wrap">
+        {mock &&
+          ["Veg", "Budget", "Offers"].map((k) => (
+            <label key={k}>
+              <input
+                type="checkbox"
+                checked={!!flags[k]}
+                onChange={() => F({ ...flags, [k]: !flags[k] })}
+              />
+              {k === "Budget" ? "≤ ₹350 for two" : k}
+            </label>
+          ))}
+        <select
+          aria-label="Sort"
+          value={sort}
+          onChange={(e) => S(e.target.value)}
+        >
+          {mock && <option value="rating">Top rated</option>}
+          <option value="deliveryTimeMins">Fastest</option>
+          {mock && <option value="priceForTwoPaise">Lowest price</option>}
+        </select>
+      </div>
+      <div className="grid">
+        {found.map((x) => (
+          <Card key={x.id} x={x} />
+        ))}
+      </div>
+      {!found.length && (
+        <p>No matches. Try another cuisine or clear a filter.</p>
+      )}
+    </>
+  );
+}
+function GroupForm({ joining }) {
+  const { rows, groups, update, campus, nav, run, g } = useShop(),
+    [code, set] = useState("");
+  const preview = mock ? groups[code] : undefined,
+    selected = new URLSearchParams(location.search).get("r");
+  function submit(e) {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target));
+    run(async () => {
+      const name = f.host.trim();
+      if (!name || (!joining && !f.name.trim())) throw Error("Enter a name");
+      if (!mock && g && !g.closed)
+        throw Error("Finish your current group first");
+      if (mock)
+        update(
+          joining
+            ? join(preview, name)
+            : create({ ...f, host: name, max: Number(f.max), campus }),
+        );
+      else {
+        const session = await server.request(
+          joining ? "groups/join" : "groups",
+          joining
+            ? { join_code: code, display_name: name }
+            : {
+                display_name: name,
+                title: f.name,
+                campus_id: campus,
+                restaurant_id: f.rid,
+                max_members: Number(f.max),
+              },
+        );
+        update(await server.refresh({ ...session, point: f.point }));
+      }
+      nav("/cart");
+    });
+  }
+  return (
+    <form onSubmit={submit}>
+      <h1>{joining ? "Join Group" : "Create Group"}</h1>
+      <p>
+        {mock
+          ? "Demo codes work only in this browser profile on this device."
+          : "FastAPI session · Simulated catalogue"}
+      </p>
+      {joining ? (
+        <>
+          <label>
+            Invitation code
+            <input
+              required
+              maxLength={32}
+              value={code}
+              onChange={(e) => set(e.target.value.trim().toUpperCase())}
+            />
+          </label>
+          {preview && (
+            <p>
+              {preview.name} · {preview.members.length}/{preview.max} ·{" "}
+              {MOCK_RESTAURANTS.find((x) => x.id === preview.rid)?.name} ·{" "}
+              {preview.closed ? "Closed" : "Open"}
+            </p>
+          )}
+        </>
+      ) : (
+        <>
+          <label>
+            Group name
+            <input name="name" required maxLength={80} />
+          </label>
+          <label>
+            Campus
+            <Campus />
+          </label>
+          <label>
+            Restaurant
+            <select required name="rid" defaultValue={selected || undefined}>
+              {rows
+                .filter((x) => x.isAvailable)
+                .map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label>
+            Collection point
+            <select name="point">
+              {COLLECTION_POINTS.map((p) => (
+                <option key={p}>{p}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Maximum members
+            <input
+              type="number"
+              required
+              min="1"
+              max="10"
+              defaultValue="10"
+              name="max"
+            />
+          </label>
+        </>
+      )}
+      <label>
+        {joining ? "Student display name" : "Host name"}
+        <input maxLength={40} name="host" required />
+      </label>
+      <button>{joining ? "Join" : "Create cart"}</button>
+    </form>
+  );
+}
+function Switch() {
+  const { g, update } = useShop();
+  return mock ? (
+    <label>
+      Ordering as{" "}
+      <select
+        value={g.active}
+        onChange={(e) => update({ ...g, active: Number(e.target.value) })}
+      >
+        {g.members.map((m) => (
+          <option key={m.id} value={m.id}>
+            {m.name}
+            {m.isHost ? " · Host" : ""}
+          </option>
+        ))}
+      </select>
+    </label>
+  ) : (
+    <p>{g.display_name}</p>
+  );
+}
+function Qty({ item }) {
+  const { g, run, update, mutate, say } = useShop();
+  const line = g.items.find((i) => i.id === item.id && i.memberId === g.active);
+  function edit(d) {
+    run(() => {
+      if (mock) update(change(g, g.rid, item, d));
+      else if (d > 0)
+        return mutate("items", { swiggy_item_id: item.id, quantity: 1 });
+      else return mutate("items/" + line.line, undefined, "DELETE");
+      say("Cart updated");
+    });
+  }
+  return line ? (
+    <span>
+      <button aria-label="Remove" onClick={() => edit(-1)}>
+        {mock ? <Minus size={15} /> : "Remove line"}
+      </button>
+      {line.quantity}
+      <button aria-label="Increase" onClick={() => edit(1)}>
+        <Plus size={15} />
+      </button>
+    </span>
+  ) : (
+    <button onClick={() => edit(1)}>Add +</button>
+  );
+}
+function Menu() {
+  const { rows, g, b, run } = useShop(),
+    id = useLocation().pathname.split("/").pop(),
+    x = rows.find((r) => r.id === id);
+  const [items, set] = useState(x?.menu),
+    [veg, V] = useState(false);
+  useEffect(() => {
+    if (!mock && x) run(async () => set(await server.menu(id)));
+  }, [id]);
+  if (!x) return <Empty />;
+  const active = g && !g.closed && g.rid === id,
+    shown = items?.filter((i) => !veg || i.isVeg);
+  return (
+    <>
+      <Link to="/food">← Explore</Link>
+      <h1>{x.name}</h1>
+      <p>
+        {x.cuisines.join(" · ")} · {x.deliveryTimeMins} min · {x.offerBadge}
+      </p>
+      {!x.isAvailable ? (
+        <strong>Restaurant closed</strong>
+      ) : active ? (
+        <section className="row">
+          <Switch />
+          <Action to="/cart">Cart · {money(b.finalGroupTotalPaise)}</Action>
+        </section>
+      ) : g && !g.closed ? (
+        <p>
+          Your cart belongs to another restaurant.{" "}
+          <Link to="/cart">View group</Link>
+        </p>
+      ) : (
+        <Action to={"/create?r=" + id}>Create Group to add items</Action>
+      )}
+      <div className="wrap">
+        <label>
+          <input type="checkbox" checked={veg} onChange={() => V(!veg)} />
+          Vegetarian dishes
+        </label>
+      </div>
+      {shown && !shown.length && <p>No dishes available.</p>}
+      {[...new Set(shown?.map((i) => i.category))].map((c) => (
+        <div key={c}>
+          <h2>{c}</h2>
+          <div className="grid">
+            {shown
+              .filter((i) => i.category === c)
+              .map((i) => (
+                <article className="card" key={i.id}>
+                  <Photo item={i} />
+                  <div>
+                    <small>{i.isVeg ? "🟢 Veg" : "🔴 Non-veg"}</small>
+                    <h3>{i.name}</h3>
+                    <p>{i.description}</p>
+                    <div className="row">
+                      <b>{money(i.pricePaise)}</b>
+                      {i.is_available === false
+                        ? "Unavailable"
+                        : active && x.isAvailable && <Qty item={i} />}
+                    </div>
+                  </div>
+                </article>
+              ))}
+          </div>
+        </div>
+      ))}
+    </>
+  );
+}
+export { useShop, Action, Actions, Switch, Qty };

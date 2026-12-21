@@ -1,0 +1,354 @@
+﻿import { useShop, Action, Actions, Switch, Qty } from "./App";
+import { Copy, CheckCircle2 } from "lucide-react";
+import { MOCK_COUPONS } from "./data/mockData";
+import { IS_MOCK_MODE as mock } from "./services/api";
+import { TRACKING_STAGES } from "./services/mockService";
+import * as server from "./services/backend";
+import { bill } from "./services/orders";
+import { formatPaise as money } from "./utils/currency";
+export { Cart, Tracking, History, Analytics };
+function Cart({ page }) {
+  const { g, b, r, update, run, nav, say, mutate } = useShop();
+  const host = g.members.find((m) => m.isHost),
+    cart = page === "cart",
+    review = page === "review",
+    owner = g.active === host.id;
+  const ready =
+    !mock ||
+    b.memberBreakdowns.every((m) => !m.counted || g.ready.includes(m.memberId));
+  function confirm() {
+    if (
+      !window.confirm(
+        "Confirm this simulated order? No payments or deliveries.",
+      )
+    )
+      return;
+    run(async () => {
+      if (mock) update({ ...g, date: Date.now(), closed: true, step: 0 });
+      else await mutate("finalize", undefined, "POST");
+      nav("/tracking");
+    });
+  }
+  return (
+    <>
+      <h1>{cart ? g.name : review ? "Review order" : "Split the bill"}</h1>
+      <p>
+        {r?.name} · {r?.deliveryTimeMins} min ·{" "}
+        {g.point || "Collection point unavailable"} · Host {host.name}
+      </p>
+      {cart && (
+        <div className="wrap">
+          {g.code && (
+            <button
+              className="light"
+              onClick={() =>
+                run(async () => {
+                  await navigator.clipboard.writeText(g.code);
+                  say("Code copied");
+                })
+              }
+            >
+              <Copy size={16} />
+              {g.code}
+            </button>
+          )}
+          {mock ? (
+            <Action light to="/join">
+              Join Group
+            </Action>
+          ) : (
+            <button
+              onClick={() => run(async () => update(await server.refresh(g)))}
+            >
+              Refresh cart
+            </button>
+          )}
+          <Action to={"/menu/" + g.rid}>Add items</Action>
+        </div>
+      )}
+      {mock && cart && (
+        <p>
+          Share the code in this browser only. Cart or split changes reset
+          readiness.
+        </p>
+      )}
+      <Switch />
+      <div className="columns">
+        <div>
+          {b.memberBreakdowns.map((m) => (
+            <section key={m.memberId}>
+              <div className="row">
+                <span>
+                  <i>{m.memberName[0]}</i>
+                  <b>{m.memberName}</b>
+                </span>
+                {mock &&
+                  m.counted &&
+                  (g.ready.includes(m.memberId) ? "✓ Ready" : "Waiting")}
+              </div>
+              {g.items
+                .filter((i) => i.memberId === m.memberId)
+                .map((i) => (
+                  <div className="row line" key={i.id}>
+                    <div>
+                      {i.quantity} × {i.name}
+                      <p>{money(i.pricePaise * i.quantity)}</p>
+                    </div>
+                    {cart && m.memberId === g.active && <Qty item={i} />}
+                  </div>
+                ))}
+              {m.counted ? (
+                <>
+                  <p>
+                    Food {money(m.foodSubtotalPaise)}{" "}
+                    {g.splitMode !== "equal" &&
+                      " · Delivery " +
+                        money(m.deliverySharePaise) +
+                        " · Discount " +
+                        money(m.discountSharePaise || 0)}
+                  </p>
+                  <div className="row">
+                    <b>Owes {money(m.payablePaise)}</b>
+                    {cart && mock && g.active === m.memberId && (
+                      <button
+                        onClick={() =>
+                          update({
+                            ...g,
+                            ready: g.ready.includes(g.active)
+                              ? g.ready.filter((id) => id !== g.active)
+                              : [...g.ready, g.active],
+                          })
+                        }
+                      >
+                        {g.ready.includes(g.active)
+                          ? "Undo ready"
+                          : "Mark ready"}
+                      </button>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <p>No items · Excluded from charges</p>
+              )}
+            </section>
+          ))}
+        </div>
+        <section>
+          <h2>Group bill</h2>
+          {mock && !review && (
+            <>
+              <select
+                aria-label="Split method"
+                value={g.splitMode}
+                onChange={(e) =>
+                  update({ ...g, splitMode: e.target.value, ready: [] })
+                }
+              >
+                <option value="item_wise">Pay for your own items</option>
+                <option value="equal">Equal split</option>
+              </select>
+              <select
+                aria-label="Coupon"
+                value={g.coupon || ""}
+                onChange={(e) =>
+                  update({ ...g, coupon: e.target.value, ready: [] })
+                }
+              >
+                <option value="">No coupon</option>
+                {MOCK_COUPONS.map((c) => (
+                  <option
+                    key={c.code}
+                    value={c.code}
+                    disabled={b.foodSubtotalPaise < c.minOrderPaise}
+                  >
+                    {c.code} · {c.title} (min {money(c.minOrderPaise)})
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
+          {[
+            ["Food", b.foodSubtotalPaise],
+            ["Delivery estimate", b.sharedDeliveryPaise],
+            ["Discount", -(b.discountPaise || 0)],
+            ["Total payable", b.finalGroupTotalPaise],
+          ].map(([label, n]) => (
+            <div className="row line" key={label}>
+              {label}
+              <b>{money(n)}</b>
+            </div>
+          ))}
+          <p>
+            Taxes unavailable ·{" "}
+            {mock
+              ? "Assumes ₹30 per separate delivery and no solo discount."
+              : "Backend allocates delivery proportionally."}
+          </p>
+          <h3>
+            Estimated savings {money(b.savings.estimatedTotalSavingsPaise)}
+          </h3>
+          {!g.items.length ? (
+            <p>Empty cart · Add a dish to begin.</p>
+          ) : (
+            <div className="wrap">
+              {cart ? (
+                <Action to="/split">Split bill</Action>
+              ) : (
+                <Action light to="/cart">
+                  Edit cart
+                </Action>
+              )}
+              {!ready ? (
+                <p>Mark every diner ready in the cart.</p>
+              ) : !owner ? (
+                <p>Only the host can review and confirm.</p>
+              ) : review ? (
+                <button onClick={confirm}>Confirm simulated order</button>
+              ) : (
+                <Action to="/review">Review order</Action>
+              )}
+            </div>
+          )}
+        </section>
+      </div>
+    </>
+  );
+}
+function Tracking() {
+  const { g, update, b } = useShop();
+  return (
+    <section>
+      <h1>{g.name}</h1>
+      <h2>
+        {money(b.finalGroupTotalPaise)} ·{" "}
+        {mock ? "Simulated tracking" : "Group closed"}
+      </h2>
+      {mock && (
+        <>
+          {TRACKING_STAGES.map((s, i) => (
+            <p className={i <= g.step ? "done" : ""} key={s}>
+              <CheckCircle2 /> {s}
+            </p>
+          ))}
+          {g.step < 4 && (
+            <button onClick={() => update({ ...g, step: g.step + 1 })}>
+              Advance status
+            </button>
+          )}
+        </>
+      )}
+      <Actions />
+    </section>
+  );
+}
+function History({ list }) {
+  const { update, nav } = useShop();
+  return list.map((x) => (
+    <section key={x.code}>
+      <div className="row">
+        <b>
+          {x.name} · {new Date(x.date).toLocaleDateString("en-IN")}
+        </b>
+        <button
+          className="light"
+          onClick={() => {
+            update(x);
+            nav("/tracking");
+          }}
+        >
+          Track
+        </button>
+      </div>
+      {bill(x)
+        .memberBreakdowns.filter((m) => m.counted)
+        .map((m) => (
+          <p key={m.memberId}>
+            {m.memberName} · {money(m.payablePaise)}
+          </p>
+        ))}
+    </section>
+  ));
+}
+function Analytics() {
+  const { history, groups, update, nav } = useShop();
+  const total = history.reduce((a, x) => a + bill(x).finalGroupTotalPaise, 0),
+    months = {};
+  for (const x of history) {
+    const key = new Date(x.date).toLocaleDateString("en-IN", {
+      month: "short",
+      year: "numeric",
+    });
+    months[key] ??= { sum: 0, n: 0 };
+    months[key].sum += bill(x).finalGroupTotalPaise;
+    months[key].n++;
+  }
+  return (
+    <>
+      <h1>Savings & activity</h1>
+      {!mock ? (
+        <p>History is unavailable in the current backend.</p>
+      ) : (
+        <>
+          {Object.values(groups)
+            .filter((x) => !x.closed)
+            .map((x) => (
+              <button
+                key={x.code}
+                className="light"
+                onClick={() => {
+                  update(x);
+                  nav("/cart");
+                }}
+              >
+                Resume {x.name}
+              </button>
+            ))}
+          <h2>
+            {history.length} simulated group{" "}
+            {history.length === 1 ? "order" : "orders"}
+          </h2>
+          <div className="grid">
+            {[
+              [
+                "Food subtotal",
+                history.reduce((a, x) => a + bill(x).foodSubtotalPaise, 0),
+              ],
+              ["Total spent incl. delivery", total],
+              [
+                "Estimated savings",
+                history.reduce(
+                  (a, x) => a + bill(x).savings.estimatedTotalSavingsPaise,
+                  0,
+                ),
+              ],
+              ["Average order", Math.round(total / (history.length || 1))],
+            ].map(([k, v]) => (
+              <section key={k}>
+                {k}
+                <h2>{money(v)}</h2>
+              </section>
+            ))}
+          </div>
+          {history.length ? (
+            <>
+              <h2>Monthly spending</h2>
+              {Object.entries(months).map(([k, v]) => (
+                <section key={k}>
+                  {k} · {v.n} {v.n === 1 ? "order" : "orders"} · {money(v.sum)}
+                  <meter min="0" max={total} value={v.sum} />
+                </section>
+              ))}
+              <h2>Order history</h2>
+              <History list={history} />
+            </>
+          ) : (
+            <p>
+              Confirm a demo order to see monthly spending and individual
+              contributions.
+            </p>
+          )}
+        </>
+      )}
+    </>
+  );
+}

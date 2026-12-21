@@ -1,0 +1,443 @@
+﻿* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #fff8f2;
+  color: #222;
+  font:
+    15px/1.5 Inter,
+    Arial,
+    sans-serif;
+}
+header {
+  background: white;
+  border-bottom: 1px solid #eee4db;
+}
+nav,
+main,
+footer {
+  width: min(1170px, 92%);
+  margin: auto;
+}
+nav,
+.row,
+.wrap,
+.links,
+span,
+.btn,
+button,
+.logo,
+strong,
+.rating,
+.done,
+.search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+nav,
+.row {
+  justify-content: space-between;
+}
+nav {
+  height: 80px;
+}
+.links {
+  gap: 36px;
+}
+.logo,
+h1,
+h2,
+h3,
+b {
+  font-family: "Plus Jakarta Sans", Arial, sans-serif;
+}
+.logo {
+  font-size: 22px;
+  letter-spacing: -1px;
+  font-weight: 800;
+  color: #222;
+}
+.logo svg,
+i {
+  background: #fc8019;
+  border-radius: 14px;
+  width: 42px;
+  height: 42px;
+  padding: 8px;
+}
+a {
+  text-decoration: none;
+  font-weight: 700;
+  color: #a43e00;
+}
+.links a {
+  color: #595555;
+}
+.links a.active,
+a:hover,
+em,
+strong {
+  color: #c14b00;
+}
+main {
+  min-height: 78vh;
+}
+.meta,
+footer,
+p {
+  color: #625f5d;
+}
+.meta {
+  padding: 22px 0;
+  font-size: 14px;
+}
+small {
+  font-size: 13px;
+  font-weight: 600;
+}
+footer {
+  text-align: center;
+  padding: 50px 0;
+  font-size: 13px;
+}
+.hero {
+  display: grid;
+  grid-template-columns: 1.12fr 1fr;
+  background: #ffead5;
+  border-radius: 32px;
+  overflow: hidden;
+}
+.hero > div:first-child {
+  padding: clamp(26px, 4vw, 64px);
+}
+.heroPic {
+  position: relative;
+  min-height: 260px;
+}
+.heroPic img {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+}
+.heroPic b {
+  position: absolute;
+  bottom: 24px;
+  left: 24px;
+  background: white;
+  padding: 14px 20px;
+  border-radius: 40px;
+  display: flex;
+  gap: 10px;
+}
+.heroPic svg {
+  color: #e85d04;
+}
+strong {
+  font-size: 13px;
+  letter-spacing: 0.6px;
+}
+.hero strong {
+  letter-spacing: 2px;
+}
+.hero h1 {
+  font-size: clamp(32px, 4.3vw, 66px);
+  letter-spacing: -0.055em;
+}
+.hero p {
+  font-size: 17px;
+  max-width: 440px;
+}
+.hero select {
+  width: 100%;
+}
+em {
+  font-style: normal;
+}
+h1,
+h2,
+h3 {
+  line-height: 1.14;
+  letter-spacing: -0.035em;
+}
+h1 {
+  font-size: clamp(30px, 4vw, 46px);
+  margin: 24px 0;
+}
+h2 {
+  font-size: 26px;
+  margin: 36px 0 22px;
+}
+.wrap {
+  flex-wrap: wrap;
+  margin: 20px 0;
+}
+.btn,
+button {
+  display: inline-flex;
+  justify-content: center;
+  background: #bf4600;
+  color: white;
+  padding: 13px 18px;
+  border: 0;
+  cursor: pointer;
+  border-radius: 14px;
+  font:
+    700 14px Inter,
+    Arial;
+  transition: 0.18s;
+}
+.light {
+  background: white;
+  color: #39322c;
+  box-shadow: inset 0 0 0 1px #e5d9ce;
+}
+button:hover,
+.btn:hover {
+  color: white;
+  background: #992f00;
+  transform: translateY(-1px);
+}
+.grid,
+.columns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
+}
+.columns {
+  grid-template-columns: 1.4fr 1fr;
+  align-items: start;
+}
+.card,
+section,
+form {
+  display: block;
+  background: white;
+  border-radius: 22px;
+  box-shadow: 0 6px 24px #63380e09;
+  border: 1px solid #efe5db;
+  overflow: hidden;
+  color: #222;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.card {
+  transition: 0.2s;
+}
+.card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 10px 30px #63380e15;
+}
+img {
+  width: 100%;
+  height: 205px;
+  object-fit: cover;
+  display: block;
+}
+.card > div,
+section,
+form {
+  padding: 24px;
+}
+.card b {
+  font-size: 18px;
+}
+.card p {
+  font-size: 14px;
+  margin: 10px 0;
+}
+.card span {
+  font-size: 14px;
+}
+.card strong {
+  border-top: 1px dashed #ded9d5;
+  padding-top: 14px;
+  margin-top: 14px;
+}
+.rating {
+  background: #12783b;
+  color: white;
+  padding: 4px 8px;
+  border-radius: 9px;
+  gap: 4px;
+}
+section {
+  margin: 18px 0;
+}
+section h2 {
+  margin-top: 6px;
+}
+form {
+  max-width: 570px;
+  margin: auto;
+  padding: 32px;
+}
+form label {
+  display: block;
+  margin-bottom: 18px;
+  font-weight: 600;
+}
+select,
+input {
+  font: inherit;
+  color: inherit;
+  background: white;
+  border: 1px solid #ded5cb;
+  border-radius: 12px;
+  padding: 13px;
+  max-width: 100%;
+  accent-color: #e85d04;
+}
+form input,
+form select,
+section select,
+meter {
+  width: 100%;
+  margin: 6px 0;
+}
+.search {
+  background: white;
+  border: 1px solid #ded5cb;
+  border-radius: 16px;
+  padding: 6px 18px;
+}
+.search input {
+  width: 100%;
+  border: none;
+}
+.line {
+  border-bottom: 1px solid #eee;
+  padding: 14px 0;
+}
+.line p {
+  margin: 2px 0;
+}
+.line button {
+  padding: 10px;
+}
+i {
+  display: grid;
+  place-items: center;
+  font-weight: bold;
+  font-style: normal;
+}
+.done {
+  color: #117239;
+  font-weight: bold;
+}
+aside,
+[role="alert"] {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #222;
+  color: white;
+  z-index: 5;
+  padding: 14px;
+  border-radius: 14px;
+  max-width: 95%;
+}
+[role="alert"] {
+  background: #84200a;
+}
+.progress,
+.skeleton {
+  background: #fc8019;
+  height: 4px;
+  animation: pulse 1s infinite alternate;
+}
+.skeleton {
+  height: 280px;
+  border-radius: 28px;
+  background: #f1dcc6;
+}
+@keyframes pulse {
+  to {
+    opacity: 0.35;
+  }
+}
+[aria-busy="true"] button {
+  pointer-events: none;
+  opacity: 0.6;
+}
+@media (max-width: 900px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .hero,
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .heroPic {
+    min-height: 230px;
+  }
+  .links {
+    gap: 16px;
+  }
+}
+@media (max-width: 660px) {
+  nav {
+    height: auto;
+    padding: 15px 0;
+    flex-wrap: wrap;
+  }
+  .links {
+    order: 3;
+    width: 100%;
+    justify-content: space-around;
+    padding-top: 8px;
+  }
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .row {
+    flex-wrap: wrap;
+  }
+  .meta {
+    gap: 4px;
+  }
+  .hero > div:first-child,
+  section,
+  form {
+    padding: 19px;
+  }
+  .hero h1 {
+    font-size: 9vw;
+  }
+  .hero p {
+    font-size: 15px;
+  }
+  .btn,
+  button {
+    padding: 12px;
+  }
+  .heroPic b {
+    left: 12px;
+    font-size: 13px;
+  }
+  .heroPic {
+    min-height: 190px;
+  }
+  h2 {
+    font-size: 22px;
+  }
+  .card > div {
+    padding: 18px;
+  }
+  h1,
+  span,
+  b {
+    overflow-wrap: anywhere;
+  }
+  span {
+    max-width: 100%;
+  }
+  label {
+    min-width: 0;
+  }
+  .line {
+    gap: 8px;
+  }
+}
