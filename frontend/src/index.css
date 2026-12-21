@@ -441,3 +441,61 @@ aside,
     gap: 8px;
   }
 }
+
+.source {
+  display: block;
+  color: #884015;
+  margin: 3px 0;
+  font-weight: 600;
+}
+.online {
+  color: #116438;
+}
+dialog {
+  border: 0;
+  padding: 26px;
+  border-radius: 22px;
+  max-width: min(92vw, 440px);
+  box-shadow: 0 20px 80px #321a1240;
+}
+dialog::backdrop {
+  background: #23181080;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+dialog h2 {
+  margin: 0;
+}
+[role="alert"] {
+  position: sticky;
+  top: 8px;
+  left: auto;
+  transform: none;
+  width: 100%;
+  max-width: 100%;
+  margin: 12px auto;
+}
+@media (max-width: 660px) {
+  .links a {
+    padding: 9px 3px;
+  }
+  .columns section {
+    min-width: 0;
+  }
+  .columns .line > div {
+    flex: 1 1 150px;
+  }
+  .columns .line span {
+    flex-wrap: wrap;
+  }
+  .meta small {
+    line-height: 1.6;
+  }
+  .wrap .btn,
+  .wrap button {
+    min-height: 44px;
+  }
+}

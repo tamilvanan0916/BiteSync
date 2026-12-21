@@ -1,5 +1,5 @@
 import { Cart, Tracking, History, Analytics } from "./Checkout";
-import { useState, useEffect, createContext, useContext } from "react";
+import { useRef, useState, useEffect, createContext, useContext } from "react";
 import {
   Link,
   NavLink,
@@ -35,7 +35,7 @@ import { TRACKING_STAGES } from "./services/mockService";
 import * as server from "./services/backend";
 import { create, join, bill, change } from "./services/orders";
 import { formatPaise as money } from "./utils/currency";
-import { handleImageError } from "./utils/imageFallback";
+import { catalogPhoto, handleImageError } from "./utils/imageFallback";
 
 const Context = createContext(null),
   useShop = () => useContext(Context);
@@ -50,7 +50,7 @@ function Photo({ item }) {
   return (
     <img
       alt={item.name}
-      src={mock ? "/" + item.id + ".jpg" : "/rest_2.jpg"}
+      src={mock ? "/" + item.id + ".jpg" : catalogPhoto(item.id)}
       onError={(e) => handleImageError(e, "Food")}
     />
   );
@@ -83,6 +83,7 @@ export default function App() {
     set(next);
   }
   function update(next) {
+    setSyncError("");
     const id = mock ? next.code : next.group_id;
     save({
       ...data,
@@ -91,23 +92,126 @@ export default function App() {
       groups: { ...groups, [id]: next },
     });
   }
+
+  const [syncError, setSyncError] = useState("");
+  const [connected, connect] = useState(null),
+    [recovery, recover] = useState(false);
+  const polling = useRef(null),
+    writing = useRef(false);
+  function clearGroup() {
+    polling.current?.abort();
+    server.forget();
+    set({ campus });
+  }
+  function report(e) {
+    if (e.offline) connect(false);
+    if (e.expired) {
+      clearGroup();
+      recover(true);
+    }
+    fail(String(e.message));
+  }
+  async function bootstrap() {
+    const list = await server.catalog();
+    const saved = server.restore();
+    if (saved) {
+      try {
+        update(await server.refresh(saved));
+      } catch (e) {
+        if (!e.expired) throw e;
+        report(e);
+      }
+    }
+    load(list);
+    connect(true);
+  }
+  async function synchronize() {
+    if (writing.current || polling.current || !g || g.closed) return;
+    const controller = new AbortController();
+    polling.current = controller;
+    try {
+      const next = await server.refresh(g, controller.signal);
+      if (!controller.signal.aborted) {
+        update(next);
+        setSyncError("");
+        connect(true);
+      }
+    } catch (e) {
+      if (!controller.signal.aborted) {
+        if (e.expired) report(e);
+        else {
+          if (e.offline) connect(false);
+          setSyncError(
+            "Cart update failed. Showing the last saved bill. Retrying automatically.",
+          );
+        }
+      }
+    } finally {
+      if (polling.current === controller) polling.current = null;
+    }
+  }
+  useEffect(() => {
+    if (mock || !g || g.closed) return;
+    const timer = setInterval(synchronize, 5000);
+    return () => {
+      clearInterval(timer);
+      polling.current?.abort();
+      polling.current = null;
+    };
+  }, [g?.group_id, g?.closed]);
+  useEffect(() => {
+    if (mock) return;
+    let active = true;
+    async function check() {
+      let ok = false;
+      try {
+        ok = await server.healthy();
+      } catch {}
+      if (active) connect(ok);
+    }
+    check();
+    const timer = setInterval(check, 10000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, []);
+  async function leave() {
+    await server.request(
+      "groups/" + g.group_id + "/leave",
+      undefined,
+      g.member_token,
+      "POST",
+    );
+    clearGroup();
+    nav("/dashboard");
+    say("Left the group");
+  }
   async function run(fn) {
+    if (!mock && writing.current) return;
+    writing.current = true;
+    polling.current?.abort();
+
     fail("");
     wait(true);
     try {
       const task = fn();
       if (task?.then) await task;
     } catch (e) {
-      fail(String(e.message));
+      report(e);
     } finally {
+      writing.current = false;
       wait(false);
     }
   }
   useEffect(() => {
-    if (!mock) run(async () => load(await server.catalog()));
+    if (!mock) run(bootstrap);
   }, []);
   useEffect(() => {
-    if (catalog) fail("");
+    if (catalog) {
+      fail("");
+      recover(false);
+    }
     window.scrollTo(0, 0);
   }, [pathname]);
   useEffect(() => {
@@ -123,7 +227,7 @@ export default function App() {
     );
     update(await server.refresh(g));
   }
-  const b = g && bill(g);
+  const b = g && (mock ? bill(g) : g.bill);
   return (
     <Context.Provider
       value={{
@@ -140,6 +244,7 @@ export default function App() {
         update,
         run,
         mutate,
+        leave,
         nav,
         say,
       }}
@@ -175,9 +280,44 @@ export default function App() {
             {catalog?.campuses.find((x) => x.id === campus)?.name}
           </span>
           <small>
-            {mock ? "Local demo" : "FastAPI · simulated"} · Illustrative savings
+            <span className={connected ? "source online" : "source"}>
+              {mock
+                ? "Local mock mode"
+                : connected === null
+                  ? "Checking backend"
+                  : connected
+                    ? "Backend connected"
+                    : "Backend unavailable"}{" "}
+              · Simulated restaurant catalog
+            </span>
+            Illustrative savings · No live Swiggy connection
           </small>
         </div>
+        {syncError && g && !g.closed && <p role="status">{syncError}</p>}
+        {recovery && (
+          <section>
+            Membership expired.{" "}
+            <button
+              onClick={() => {
+                recover(false);
+                fail("");
+                nav("/join");
+              }}
+            >
+              Join again
+            </button>{" "}
+            <button
+              className="light"
+              onClick={() => {
+                recover(false);
+                fail("");
+                nav("/create");
+              }}
+            >
+              Start another group
+            </button>
+          </section>
+        )}
         {error && (
           <div role="alert">
             {error}{" "}
@@ -188,11 +328,7 @@ export default function App() {
         {toast && <aside role="status">{toast}</aside>}
         {!catalog ? (
           error ? (
-            <button
-              onClick={() => run(async () => load(await server.catalog()))}
-            >
-              Retry backend
-            </button>
+            <button onClick={() => run(bootstrap)}>Retry backend</button>
           ) : (
             <div className="skeleton" />
           )
@@ -284,7 +420,11 @@ function Home({ dashboard }) {
             <section>
               <h2>
                 {g.name} ·{" "}
-                {g.closed ? "Confirmed" : g.items.length + " cart lines"}
+                {g.closed
+                  ? mock
+                    ? "Confirmed"
+                    : "Finalized"
+                  : g.items.length + " cart lines"}
               </h2>
               <Link to="/cart">
                 {money(b.finalGroupTotalPaise)} total ·{" "}
@@ -300,7 +440,11 @@ function Home({ dashboard }) {
           {history.length ? (
             <History list={history.slice(0, 3)} />
           ) : (
-            <p>No completed checkouts yet.</p>
+            <p>
+              {mock
+                ? "No completed checkouts yet."
+                : "Order history is unavailable in backend mode."}
+            </p>
           )}
         </>
       ) : (
@@ -399,18 +543,50 @@ export function filter(rows, q, cat, flags, sort) {
     );
 }
 function Explore() {
-  const { rows } = useShop(),
+  const { rows, campus } = useShop(),
     [q, Q] = useState(""),
     [cat, C] = useState(""),
     [flags, F] = useState({}),
     [sort, S] = useState(mock ? "rating" : "deliveryTimeMins");
-  const found = filter(rows, q, cat, flags, sort);
+
+  const query = mock ? "" : q.trim();
+  const [results, show] = useState(null);
+  useEffect(() => {
+    show(null);
+    if (!query) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const matches = await server.searchRestaurants(
+          query,
+          campus,
+          controller.signal,
+        );
+        if (!controller.signal.aborted) show({ matches });
+      } catch (e) {
+        if (!controller.signal.aborted) show({ error: e.message });
+      }
+    }, 350);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query, campus]);
+  const found = filter(
+    query ? results?.matches || [] : rows,
+    mock ? q : "",
+    cat,
+    flags,
+    sort,
+  );
+
   return (
     <>
       <h2>Find your next bite</h2>
       <label className="search">
         <Search />
         <input
+          maxLength={100}
           placeholder="Search restaurants or cuisine"
           value={q}
           onChange={(e) => Q(e.target.value)}
@@ -457,8 +633,14 @@ function Explore() {
           <Card key={x.id} x={x} />
         ))}
       </div>
-      {!found.length && (
-        <p>No matches. Try another cuisine or clear a filter.</p>
+      {query && !results ? (
+        <p role="status">Searching restaurants…</p>
+      ) : results?.error ? (
+        <p role="alert">{results.error}</p>
+      ) : (
+        !found.length && (
+          <p>No matches. Try another cuisine or clear a filter.</p>
+        )
       )}
     </>
   );
@@ -495,6 +677,7 @@ function GroupForm({ joining }) {
                 max_members: Number(f.max),
               },
         );
+        server.remember({ ...session, point: f.point });
         update(await server.refresh({ ...session, point: f.point }));
       }
       nav("/cart");
@@ -550,7 +733,7 @@ function GroupForm({ joining }) {
             </select>
           </label>
           <label>
-            Collection point
+            Collection point {!mock && "(host note only)"}
             <select name="point">
               {COLLECTION_POINTS.map((p) => (
                 <option key={p}>{p}</option>
@@ -630,11 +813,34 @@ function Menu() {
     id = useLocation().pathname.split("/").pop(),
     x = rows.find((r) => r.id === id);
   const [items, set] = useState(x?.menu),
-    [veg, V] = useState(false);
+    [veg, V] = useState(false),
+    [failed, markFailed] = useState(false);
+  function fetchMenu() {
+    run(async () => {
+      markFailed(false);
+      try {
+        set(await server.menu(id));
+      } catch (e) {
+        markFailed(true);
+        throw e;
+      }
+    });
+  }
   useEffect(() => {
-    if (!mock && x) run(async () => set(await server.menu(id)));
+    if (!mock && x) fetchMenu();
   }, [id]);
   if (!x) return <Empty />;
+  if (!items)
+    return (
+      <section>
+        {failed ? (
+          <button onClick={fetchMenu}>Retry menu</button>
+        ) : (
+          "Loading menu…"
+        )}{" "}
+        <Link to="/food">Back to restaurants</Link>
+      </section>
+    );
   const active = g && !g.closed && g.rid === id,
     shown = items?.filter((i) => !veg || i.isVeg);
   return (

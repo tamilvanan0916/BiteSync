@@ -1,4 +1,5 @@
-﻿import { useShop, Action, Actions, Switch, Qty } from "./App";
+﻿import { useRef } from "react";
+import { useShop, Action, Actions, Switch, Qty } from "./App";
 import { Copy, CheckCircle2 } from "lucide-react";
 import { MOCK_COUPONS } from "./data/mockData";
 import { IS_MOCK_MODE as mock } from "./services/api";
@@ -8,7 +9,8 @@ import { bill } from "./services/orders";
 import { formatPaise as money } from "./utils/currency";
 export { Cart, Tracking, History, Analytics };
 function Cart({ page }) {
-  const { g, b, r, update, run, nav, say, mutate } = useShop();
+  const { g, b, r, update, run, nav, say, mutate, leave } = useShop();
+  const dialog = useRef(null);
   const host = g.members.find((m) => m.isHost),
     cart = page === "cart",
     review = page === "review",
@@ -18,6 +20,7 @@ function Cart({ page }) {
     b.memberBreakdowns.every((m) => !m.counted || g.ready.includes(m.memberId));
   function confirm() {
     if (
+      mock &&
       !window.confirm(
         "Confirm this simulated order? No payments or deliveries.",
       )
@@ -29,13 +32,54 @@ function Cart({ page }) {
       nav("/tracking");
     });
   }
+  const blocked = owner && g.members.length > 1;
   return (
     <>
+      {!mock && (
+        <dialog ref={dialog} aria-labelledby="decision">
+          <h2 id="decision">
+            {review
+              ? "Finalize this bill?"
+              : owner
+                ? "Cancel this group?"
+                : "Leave this group?"}
+          </h2>
+          <p>
+            {review
+              ? "This locks the shared bill at the server’s latest total. No payment or order will be placed."
+              : "Your items will be removed. You will lose access to this cart."}
+          </p>
+          <div className="wrap">
+            <button className="light" onClick={() => dialog.current.close()}>
+              Go back
+            </button>
+            <button
+              onClick={() => {
+                dialog.current.close();
+                if (review) confirm();
+                else run(leave);
+              }}
+            >
+              {review ? "Lock bill" : "Confirm leave"}
+            </button>
+          </div>
+        </dialog>
+      )}
       <h1>{cart ? g.name : review ? "Review order" : "Split the bill"}</h1>
       <p>
         {r?.name} · {r?.deliveryTimeMins} min ·{" "}
-        {g.point || "Collection point unavailable"} · Host {host.name}
+        {g.point
+          ? g.point + (!mock ? " (host note only)" : "")
+          : "Collection point unavailable"}{" "}
+        · Host {host.name}
       </p>
+      {!mock && (
+        <p className="source online">
+          Open group · {g.members.length}{" "}
+          {g.members.length === 1 ? "member" : "members"} · Refreshes every 5
+          seconds
+        </p>
+      )}
       {cart && (
         <div className="wrap">
           {g.code && (
@@ -43,13 +87,17 @@ function Cart({ page }) {
               className="light"
               onClick={() =>
                 run(async () => {
-                  await navigator.clipboard.writeText(g.code);
+                  try {
+                    await navigator.clipboard.writeText(g.code);
+                  } catch {
+                    window.prompt("Copy your invitation code", g.code);
+                    return;
+                  }
                   say("Code copied");
                 })
               }
             >
-              <Copy size={16} />
-              {g.code}
+              <Copy size={16} /> Copy code · {g.code}
             </button>
           )}
           {mock ? (
@@ -64,6 +112,18 @@ function Cart({ page }) {
             </button>
           )}
           <Action to={"/menu/" + g.rid}>Add items</Action>
+          {!mock && (
+            <>
+              <button
+                className="light"
+                disabled={blocked}
+                onClick={() => dialog.current.showModal()}
+              >
+                Leave group
+              </button>
+              {blocked && <small>Hosts can leave only when alone.</small>}
+            </>
+          )}
         </div>
       )}
       {mock && cart && (
@@ -92,7 +152,9 @@ function Cart({ page }) {
                   <div className="row line" key={i.id}>
                     <div>
                       {i.quantity} × {i.name}
-                      <p>{money(i.pricePaise * i.quantity)}</p>
+                      <p>
+                        {money(mock ? i.pricePaise * i.quantity : i.lineTotal)}
+                      </p>
                     </div>
                     {cart && m.memberId === g.active && <Qty item={i} />}
                   </div>
@@ -104,8 +166,9 @@ function Cart({ page }) {
                     {g.splitMode !== "equal" &&
                       " · Delivery " +
                         money(m.deliverySharePaise) +
-                        " · Discount " +
-                        money(m.discountSharePaise || 0)}
+                        (mock
+                          ? " · Discount " + money(m.discountSharePaise || 0)
+                          : "")}
                   </p>
                   <div className="row">
                     <b>Owes {money(m.payablePaise)}</b>
@@ -170,7 +233,7 @@ function Cart({ page }) {
           {[
             ["Food", b.foodSubtotalPaise],
             ["Delivery estimate", b.sharedDeliveryPaise],
-            ["Discount", -(b.discountPaise || 0)],
+            ...(mock ? [["Discount", -(b.discountPaise || 0)]] : []),
             ["Total payable", b.finalGroupTotalPaise],
           ].map(([label, n]) => (
             <div className="row line" key={label}>
@@ -182,13 +245,18 @@ function Cart({ page }) {
             Taxes unavailable ·{" "}
             {mock
               ? "Assumes ₹30 per separate delivery and no solo discount."
-              : "Backend allocates delivery proportionally."}
+              : "FastAPI allocates delivery by food subtotal. Discounts and equal split are unavailable."}
           </p>
           <h3>
             Estimated savings {money(b.savings.estimatedTotalSavingsPaise)}
           </h3>
           {!g.items.length ? (
-            <p>Empty cart · Add a dish to begin.</p>
+            <p>
+              Empty cart ·{" "}
+              <Action light to={"/menu/" + g.rid}>
+                Choose your first dish
+              </Action>
+            </p>
           ) : (
             <div className="wrap">
               {cart ? (
@@ -203,7 +271,13 @@ function Cart({ page }) {
               ) : !owner ? (
                 <p>Only the host can review and confirm.</p>
               ) : review ? (
-                <button onClick={confirm}>Confirm simulated order</button>
+                <button
+                  onClick={() =>
+                    mock ? confirm() : dialog.current.showModal()
+                  }
+                >
+                  {mock ? "Confirm simulated order" : "Finalize bill"}
+                </button>
               ) : (
                 <Action to="/review">Review order</Action>
               )}
@@ -216,6 +290,39 @@ function Cart({ page }) {
 }
 function Tracking() {
   const { g, update, b } = useShop();
+  if (!mock)
+    return (
+      <section>
+        <small className="source online">Group closed · Read only</small>
+        <h1>Finalized bill</h1>
+        <h2>
+          {g.name} · {money(b.finalGroupTotalPaise)}
+        </h2>
+        <p>
+          Food {money(b.foodSubtotalPaise)} · Shared delivery{" "}
+          {money(b.sharedDeliveryPaise)} · Estimated savings{" "}
+          {money(b.savings.estimatedTotalSavingsPaise)}
+        </p>
+        {b.memberBreakdowns.map((m) => (
+          <div className="row line" key={m.memberId}>
+            <div>
+              <b>{m.memberName}</b>
+              <p>
+                {m.counted
+                  ? "Food " +
+                    money(m.foodSubtotalPaise) +
+                    " · Delivery " +
+                    money(m.deliverySharePaise)
+                  : "No items"}
+              </p>
+            </div>
+            <b>Owes {money(m.payablePaise)}</b>
+          </div>
+        ))}
+        <p>FastAPI saved this bill. No order, payment or delivery was made.</p>
+        <Actions />
+      </section>
+    );
   return (
     <section>
       <h1>{g.name}</h1>
@@ -285,6 +392,7 @@ function Analytics() {
   return (
     <>
       <h1>Savings & activity</h1>
+      {mock && <p>Browser-local analytics · Simulated orders on this device</p>}
       {!mock ? (
         <p>History is unavailable in the current backend.</p>
       ) : (
