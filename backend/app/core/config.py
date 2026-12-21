@@ -8,12 +8,14 @@ No database file or parent directory is ever created during module import
 or configuration loading.
 """
 
+import math
 import os
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 from pydantic import Field, ValidationError, field_validator
 from pydantic_settings import (
@@ -48,6 +50,9 @@ DEFAULT_DEMO_SESSION_TTL_SECONDS = 7200
 DEFAULT_DEMO_SESSION_MAX_ACTIVE = 50
 DEFAULT_RATE_LIMIT_HEALTH_PER_MIN = 60
 DEFAULT_RATE_LIMIT_DEMO_SESSION_PER_MIN = 10
+DEFAULT_SWIGGY_MCP_ENABLED = False
+DEFAULT_SWIGGY_MCP_TIMEOUT_SECONDS = 8.0
+MIN_PARTNER_API_KEY_LENGTH = 16
 
 ENV_FILE_REJECTED_MESSAGE = (
     "BITESYNC_ENV_FILE must be unset, empty (to disable dotenv), "
@@ -74,6 +79,22 @@ DEMO_SESSION_MAX_ACTIVE_REJECTED_MESSAGE = (
     "BITESYNC_DEMO_SESSION_MAX_ACTIVE must be an integer from 1 to 500."
 )
 RATE_LIMIT_REJECTED_MESSAGE = "Rate limit must be an integer >= 1."
+PARTNER_API_KEY_REJECTED_MESSAGE = (
+    "BITESYNC_PARTNER_API_KEY must be unset, empty, or at least 16 characters "
+    "with no leading/trailing whitespace."
+)
+SWIGGY_MCP_ENABLED_REJECTED_MESSAGE = (
+    "BITESYNC_SWIGGY_MCP_ENABLED must be a boolean (true/false/1/0)."
+)
+SWIGGY_MCP_URL_REJECTED_MESSAGE = (
+    "BITESYNC_SWIGGY_MCP_URL must be an https://mcp.swiggy.com URL (default port or 443)."
+)
+SWIGGY_COORDINATE_REJECTED_MESSAGE = (
+    "Swiggy campus coordinates must be finite numbers within valid latitude/longitude bounds."
+)
+SWIGGY_TIMEOUT_REJECTED_MESSAGE = (
+    "BITESYNC_SWIGGY_MCP_TIMEOUT_SECONDS must be a number from 1 to 30."
+)
 
 EnvSource = Literal["default_env", "custom_env", "disabled", "absent"]
 
@@ -93,6 +114,12 @@ _FIELD_DEFAULT_MESSAGES: dict[str, str] = {
     "BITESYNC_DEMO_SESSION_MAX_ACTIVE": DEMO_SESSION_MAX_ACTIVE_REJECTED_MESSAGE,
     "BITESYNC_RATE_LIMIT_HEALTH_PER_MIN": RATE_LIMIT_REJECTED_MESSAGE,
     "BITESYNC_RATE_LIMIT_DEMO_SESSION_PER_MIN": RATE_LIMIT_REJECTED_MESSAGE,
+    "BITESYNC_PARTNER_API_KEY": PARTNER_API_KEY_REJECTED_MESSAGE,
+    "BITESYNC_SWIGGY_MCP_ENABLED": SWIGGY_MCP_ENABLED_REJECTED_MESSAGE,
+    "BITESYNC_SWIGGY_MCP_URL": SWIGGY_MCP_URL_REJECTED_MESSAGE,
+    "BITESYNC_SWIGGY_CAMPUS_LAT": SWIGGY_COORDINATE_REJECTED_MESSAGE,
+    "BITESYNC_SWIGGY_CAMPUS_LNG": SWIGGY_COORDINATE_REJECTED_MESSAGE,
+    "BITESYNC_SWIGGY_MCP_TIMEOUT_SECONDS": SWIGGY_TIMEOUT_REJECTED_MESSAGE,
 }
 
 
@@ -287,6 +314,30 @@ class _RawSettings(BaseSettings):
         default=DEFAULT_RATE_LIMIT_DEMO_SESSION_PER_MIN,
         validation_alias="BITESYNC_RATE_LIMIT_DEMO_SESSION_PER_MIN",
     )
+    partner_api_key: str | None = Field(
+        default=None,
+        validation_alias="BITESYNC_PARTNER_API_KEY",
+    )
+    swiggy_mcp_enabled: bool = Field(
+        default=DEFAULT_SWIGGY_MCP_ENABLED,
+        validation_alias="BITESYNC_SWIGGY_MCP_ENABLED",
+    )
+    swiggy_mcp_url: str | None = Field(
+        default=None,
+        validation_alias="BITESYNC_SWIGGY_MCP_URL",
+    )
+    swiggy_campus_lat: float | None = Field(
+        default=None,
+        validation_alias="BITESYNC_SWIGGY_CAMPUS_LAT",
+    )
+    swiggy_campus_lng: float | None = Field(
+        default=None,
+        validation_alias="BITESYNC_SWIGGY_CAMPUS_LNG",
+    )
+    swiggy_mcp_timeout_seconds: float = Field(
+        default=DEFAULT_SWIGGY_MCP_TIMEOUT_SECONDS,
+        validation_alias="BITESYNC_SWIGGY_MCP_TIMEOUT_SECONDS",
+    )
 
     @classmethod
     def settings_customise_sources(
@@ -377,6 +428,91 @@ class _RawSettings(BaseSettings):
             message=RATE_LIMIT_REJECTED_MESSAGE,
         )
 
+    @field_validator("partner_api_key", mode="before")
+    @classmethod
+    def _check_partner_api_key(cls, value: Any) -> str | None:
+        if value is None or value == "":
+            return None
+        if type(value) is not str:
+            raise ValueError(PARTNER_API_KEY_REJECTED_MESSAGE)
+        if value != value.strip() or "\x00" in value or len(value) < MIN_PARTNER_API_KEY_LENGTH:
+            raise ValueError(PARTNER_API_KEY_REJECTED_MESSAGE)
+        return value
+
+    @field_validator("swiggy_mcp_enabled", mode="before")
+    @classmethod
+    def _check_swiggy_mcp_enabled(cls, value: Any) -> bool:
+        if type(value) is bool:
+            return value
+        if type(value) is str:
+            norm = value.strip().lower()
+            if norm in ("true", "1", "yes"):
+                return True
+            if norm in ("false", "0", "no", ""):
+                return False
+        raise ValueError(SWIGGY_MCP_ENABLED_REJECTED_MESSAGE)
+
+    @field_validator("swiggy_mcp_url", mode="before")
+    @classmethod
+    def _check_swiggy_mcp_url(cls, value: Any) -> str | None:
+        if value is None or value == "":
+            return None
+        if type(value) is not str or value != value.strip() or "\x00" in value:
+            raise ValueError(SWIGGY_MCP_URL_REJECTED_MESSAGE)
+        parts = urlsplit(value)
+        try:
+            port = parts.port
+        except ValueError:
+            raise ValueError(SWIGGY_MCP_URL_REJECTED_MESSAGE) from None
+        if (
+            parts.scheme != "https"
+            or parts.hostname != "mcp.swiggy.com"
+            or port not in (None, 443)
+            or parts.username
+            or parts.password
+        ):
+            raise ValueError(SWIGGY_MCP_URL_REJECTED_MESSAGE)
+        return value
+
+    @field_validator("swiggy_campus_lat", mode="before")
+    @classmethod
+    def _check_swiggy_lat(cls, value: Any) -> float | None:
+        if value is None or value == "":
+            return None
+        try:
+            parsed = float(value)
+        except (TypeError, ValueError):
+            raise ValueError(SWIGGY_COORDINATE_REJECTED_MESSAGE) from None
+        if not math.isfinite(parsed) or not -90.0 <= parsed <= 90.0:
+            raise ValueError(SWIGGY_COORDINATE_REJECTED_MESSAGE)
+        return parsed
+
+    @field_validator("swiggy_campus_lng", mode="before")
+    @classmethod
+    def _check_swiggy_lng(cls, value: Any) -> float | None:
+        if value is None or value == "":
+            return None
+        try:
+            parsed = float(value)
+        except (TypeError, ValueError):
+            raise ValueError(SWIGGY_COORDINATE_REJECTED_MESSAGE) from None
+        if not math.isfinite(parsed) or not -180.0 <= parsed <= 180.0:
+            raise ValueError(SWIGGY_COORDINATE_REJECTED_MESSAGE)
+        return parsed
+
+    @field_validator("swiggy_mcp_timeout_seconds", mode="before")
+    @classmethod
+    def _check_swiggy_timeout(cls, value: Any) -> float:
+        if type(value) is bool:
+            raise ValueError(SWIGGY_TIMEOUT_REJECTED_MESSAGE)
+        try:
+            parsed = float(value)
+        except (TypeError, ValueError):
+            raise ValueError(SWIGGY_TIMEOUT_REJECTED_MESSAGE) from None
+        if not math.isfinite(parsed) or not 1.0 <= parsed <= 30.0:
+            raise ValueError(SWIGGY_TIMEOUT_REJECTED_MESSAGE)
+        return parsed
+
 
 @dataclass(frozen=True, repr=False)
 class Settings:
@@ -396,6 +532,12 @@ class Settings:
     rate_limit_demo_session_per_min: int
     env_source: EnvSource
     database_is_relative_to_backend: bool
+    partner_api_key: str | None = None
+    swiggy_mcp_enabled: bool = DEFAULT_SWIGGY_MCP_ENABLED
+    swiggy_mcp_url: str | None = None
+    swiggy_campus_lat: float | None = None
+    swiggy_campus_lng: float | None = None
+    swiggy_mcp_timeout_seconds: float = DEFAULT_SWIGGY_MCP_TIMEOUT_SECONDS
 
     def safe_summary(self) -> dict[str, object]:
         """Return non-secret configuration fields without paths or env values."""
@@ -494,4 +636,10 @@ def load_settings(
         rate_limit_demo_session_per_min=raw.rate_limit_demo_session_per_min,
         env_source=env_source,
         database_is_relative_to_backend=is_relative,
+        partner_api_key=raw.partner_api_key,
+        swiggy_mcp_enabled=raw.swiggy_mcp_enabled,
+        swiggy_mcp_url=raw.swiggy_mcp_url,
+        swiggy_campus_lat=raw.swiggy_campus_lat,
+        swiggy_campus_lng=raw.swiggy_campus_lng,
+        swiggy_mcp_timeout_seconds=raw.swiggy_mcp_timeout_seconds,
     )
