@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.helpers import snapshot_tree
+
 from app.core.config import (
     BACKEND_DIR,
     DATABASE_PATH_REJECTED_MESSAGE,
@@ -187,6 +189,7 @@ def test_env_file_inside_dotenv_is_not_loaded_recursively(
 def test_env_example_parses_cleanly(clean_bitesync_env, monkeypatch):
     monkeypatch.setenv("BITESYNC_ENV_FILE", str(BACKEND_DIR / ".env.example"))
 
+    before = snapshot_tree(BACKEND_DIR)
     settings = load_settings()
 
     assert settings.env_source == "custom_env"
@@ -195,7 +198,7 @@ def test_env_example_parses_cleanly(clean_bitesync_env, monkeypatch):
     assert settings.frontend_origin == "http://127.0.0.1:5173"
     assert settings.database_path == (BACKEND_DIR / "data" / "bitesync.db").resolve()
     assert settings.swiggy_token_dir is None
-    assert not (BACKEND_DIR / "data").exists()
+    assert snapshot_tree(BACKEND_DIR) == before
 
 
 # --- BITESYNC_DATABASE_PATH ------------------------------------------------

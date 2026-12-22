@@ -30,10 +30,15 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Explicitly initialize the DB schema and seed the simulated catalog.",
     )
+    mode.add_argument(
+        "--seed-demo",
+        action="store_true",
+        help="Seed the catalog and reproducible Smart Combo demo baskets.",
+    )
     return parser
 
 
-def _run_seed() -> int:
+def _run_seed(*, demo: bool = False) -> int:
     from app.db.seed import seed_simulated_catalog
     from app.db.session import (
         SchemaVersionError,
@@ -57,6 +62,13 @@ def _run_seed() -> int:
         init_db(engine)
         session_factory = create_session_factory(engine)
         inserted = seed_simulated_catalog(session_factory)
+        if demo:
+            from app.db.combo_models import init_combo_db
+            from app.services.synthetic_data_service import generate_synthetic_baskets
+
+            init_combo_db(engine)
+            stats = generate_synthetic_baskets(session_factory)
+            inserted["synthetic_baskets"] = stats["inserted_baskets"]
     except SchemaVersionError as exc:
         print(str(exc), file=sys.stderr)
         return 2
@@ -86,11 +98,11 @@ def main(argv: list[str] | None = None) -> int:
         code = exc.code
         return int(code) if isinstance(code, int) else 2
 
-    if args.seed:
-        return _run_seed()
+    if args.seed or args.seed_demo:
+        return _run_seed(demo=args.seed_demo)
 
     if not args.check_config:
-        print("Usage: python -m app.cli (--check-config | --seed)", file=sys.stderr)
+        print("Usage: python -m app.cli (--check-config | --seed | --seed-demo)", file=sys.stderr)
         return 2
 
     try:

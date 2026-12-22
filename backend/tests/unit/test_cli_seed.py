@@ -261,3 +261,17 @@ def test_cli_seed_config_and_runtime_failures_are_sanitized(tmp_path, monkeypatc
     assert captured_busy.out == ""
     assert captured_busy.err.strip() == "Database is temporarily busy."
     assert disposed == [True, True]
+
+
+def test_demo_seed_survives_repeat_start_and_rebuilds_empty_database(tmp_path):
+    for filename, expected in [("first.db", 1600), ("first.db", 0), ("fresh.db", 1600)]:
+        env = _clean_env({
+            "BITESYNC_ENV_FILE": "",
+            "BITESYNC_DATABASE_PATH": str(tmp_path / filename),
+        })
+        result = subprocess.run(
+            [sys.executable, "-m", "app.cli", "--seed-demo"],
+            cwd=BACKEND_DIR, env=env, capture_output=True, text=True, timeout=60,
+        )
+        assert result.returncode == 0, result.stderr
+        assert json.loads(result.stdout.split(". ", 1)[1])["inserted"]["synthetic_baskets"] == expected

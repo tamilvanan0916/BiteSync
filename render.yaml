@@ -3,19 +3,19 @@
 # - Single worker/instance only (SQLite + in-memory demo sessions & rate limits).
 # - /tmp/bitesync.db is EPHEMERAL: restarts, redeploys, and idle spin-downs
 #   erase runtime groups and any manually seeded synthetic baskets.
-#   app.cli --seed restores the simulated campus catalog on each boot.
+#   app.cli --seed-demo restores the catalog and synthetic training baskets on each boot.
 services:
   - type: web
     name: bitesync-backend
     runtime: python
     plan: free
     region: singapore
-    branch: feature/smart-combo-backend
+    branch: main
     rootDir: backend
     numInstances: 1
     healthCheckPath: /api/health
     buildCommand: pip install -r requirements.txt
-    startCommand: BITESYNC_PORT=$PORT python -m app.cli --seed && BITESYNC_PORT=$PORT python -m app.server
+    startCommand: BITESYNC_PORT=$PORT python -m app.cli --seed-demo && BITESYNC_PORT=$PORT python -m app.server
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.10

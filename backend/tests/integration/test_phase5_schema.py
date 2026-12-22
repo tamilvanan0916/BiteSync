@@ -787,5 +787,5 @@ def test_importing_db_modules_and_cli_check_config_have_no_side_effects(tmp_path
 
     assert cli_result.returncode == 0, cli_result.stderr
     assert not (tmp_path / "never_created").exists()
-    assert not (BACKEND_DIR / "data").exists()
+    # The snapshot includes any local data directory and its pre-existing files.
     assert find_snapshot_changes(before, after) == []
