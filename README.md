@@ -5,7 +5,7 @@
 ![Status: Hackathon Prototype](https://img.shields.io/badge/status-hackathon%20prototype-blue)
 ![API: v0.7.0](https://img.shields.io/badge/API-v0.7.0-0f766e)
 ![Backend Tests: 252 Passed](https://img.shields.io/badge/backend%20tests-252%20passed-16a34a)
-![Frontend Tests: 38 Passed](https://img.shields.io/badge/frontend%20tests-38%20passed-16a34a)
+![Frontend Tests: 43 Passed](https://img.shields.io/badge/frontend%20tests-43%20passed-16a34a)
 
 BiteSync is a campus-focused collaborative food discovery and group-order coordination platform designed to help students organize group food orders, coordinate shared carts, explore Smart Combo recommendations, and understand estimated savings.
 
@@ -69,7 +69,7 @@ Work is intentionally preserved across separate branches without merging into `m
 |---|---|---|---|
 | **Backend (latest)** | `feature/smart-combo-backend` | https://github.com/tamilvanan0916/BiteSync/tree/feature/smart-combo-backend | Complete Smart Combo v0.7.0 backend, Stage 7G fixes, Stage 8A integration docs, and `252` passing tests. |
 | **Original frontend** | `frontend-yuvashri` | https://github.com/tamilvanan0916/BiteSync/tree/frontend-yuvashri | Yuvashri's original frontend UI/UX branch. **Does not contain the latest Stages 8B–8C backend integration changes.** |
-| **Integrated frontend (latest)** | `integration-yuvashri` | https://github.com/tamilvanan0916/BiteSync/tree/integration-yuvashri | Combined React frontend integrated with FastAPI v0.7.0 (Stages 8B–8C), `38` passing tests, and verified production build. |
+| **Integrated frontend (latest)** | `integration-yuvashri` | https://github.com/tamilvanan0916/BiteSync/tree/integration-yuvashri | Combined React frontend integrated with FastAPI v0.7.0, enriched restaurant/menu cards, `Asia/Kolkata` operating hours, `frontend/vercel.json`, `43` passing tests, and verified production build. |
 | **Original backend checkpoint** | `backend` | https://github.com/tamilvanan0916/BiteSync/tree/backend | Pre-Smart-Combo backend checkpoint (Phases 5–6). |
 | **Baseline** | `main` | https://github.com/tamilvanan0916/BiteSync/tree/main | Initial Phase 3 skeleton preserved unchanged. |
 | **Documentation update** | `docs/readme-final-status` | https://github.com/tamilvanan0916/BiteSync/tree/docs/readme-final-status | Root `README.md` update based on `main`. |
@@ -83,7 +83,7 @@ Verified **Stage 8B–8C** results:
 | Suite / Check | Result | Details |
 |---|---|---|
 | **Backend (`pytest`)** | **252 passed** | `1` pre-existing deprecation warning (`StarletteDeprecationWarning` from `fastapi.testclient` with `httpx`). Isolated `tmp_path` SQLite test databases. |
-| **Frontend (`vitest run`)** | **38 passed** | `6` test files passed (`33` existing + `5` Stage 8B integration tests). Mock mode remains pinned via `vite.config.js` `test.env`. |
+| **Frontend (`vitest run`)** | **43 passed** | `7` test files passed (`33` existing + `5` Stage 8B integration tests + `5` `Asia/Kolkata` operating-hours tests). Mock mode remains pinned via `vite.config.js` `test.env`. |
 | **Production build (`vite build`)** | **Passed** | Clean bundle build (`2,085` modules transformed, exit code `0`). |
 | **Browser verification (Stage 8C)** | **Passed** | Desktop (`1280×800`) and mobile (`375×812`) tested across both **Student** (discovery, group create/join, shared cart, combo apply, finalize, idempotent completion) and **Partner** (invalid/valid `X-Partner-Key`, FP-Growth analyze, price edit, approve, activate, analytics) workflows. No horizontal overflow or major UI overlap after fixing `LivePartner.jsx` sidebar layout classes (re-verified live). |
 
@@ -185,8 +185,48 @@ Run the dev server, tests, and production build (from `frontend/`):
 
 ```powershell
 npm run dev      # http://127.0.0.1:5173
-npm test         # Vitest suite (38 tests)
+npm test         # Vitest suite (43 tests)
 npm run build    # Vite production build
+```
+
+---
+
+## Free Deployment (₹0/month: Render Free + Vercel Hobby)
+
+BiteSync is prepared for **strict ₹0/month** hackathon hosting using **Render Free Web Service** (backend) and **Vercel Hobby** (frontend). **No paid plans, no paid databases, and no paid persistent disks are used.**
+
+### Backend — Render Free Web Service
+- **Branch:** `feature/smart-combo-backend` · **Root Directory:** `backend` · **Blueprint:** `render.yaml` (`plan: free`, `numInstances: 1`)
+- **Build Command:** `pip install -r requirements.txt`
+- **Start Command:** `BITESYNC_PORT=$PORT python -m app.cli --seed && BITESYNC_PORT=$PORT python -m app.server`
+- **Health Check:** `/api/health`
+- **Required Render environment variables (set secrets in dashboard, never commit):**
+  - `PYTHON_VERSION=3.12.10`
+  - `BITESYNC_ENV_FILE=` *(empty string to disable dotenv)*
+  - `BITESYNC_ALLOW_PUBLIC_DEPLOY=true` *(opt-in; default `false` preserves local `127.0.0.1`-only rules)*
+  - `BITESYNC_HOST=0.0.0.0`
+  - `BITESYNC_DATABASE_PATH=/tmp/bitesync.db`
+  - `BITESYNC_FRONTEND_ORIGIN=https://<your-vercel-app>.vercel.app` *(exact HTTPS origin, no trailing slash)*
+  - `BITESYNC_PARTNER_API_KEY=<random-secret-16-plus-chars>`
+  - `BITESYNC_SWIGGY_MCP_ENABLED=false`
+
+### Frontend — Vercel Hobby
+- **Branch:** `integration-yuvashri` · **Root Directory:** `frontend` · **Framework:** Vite
+- **Install Command:** `npm ci` · **Build Command:** `npm run build` · **Output:** `dist`
+- **SPA Routing:** `frontend/vercel.json` rewrites `/(.*)` → `/index.html` so deep links refresh cleanly.
+- **Required Vercel environment variables:**
+  - `VITE_API_BASE_URL=https://<your-render-service>.onrender.com` *(trailing slashes are trimmed safely)*
+  - `VITE_USE_MOCK=false` *(set `true` for backend-free mock demo mode)*
+
+### Free-Tier Limitations & Manual Synthetic-Basket Seeding
+- **Cold starts:** Render Free spins down after inactivity; the first request after idle may take ~30–60 seconds to wake.
+- **Ephemeral SQLite database:** Render Free has no persistent disk. `/tmp/bitesync.db` is wiped on every restart, redeploy, or spin-down. `app.cli --seed` re-creates the simulated campus catalog (`1` campus, `4` restaurants, `18` menu items) on boot, while runtime groups and finalized orders are temporary.
+- **In-memory state:** Demo sessions (`X-Demo-Token`) and rate-limit windows live in single-worker process memory (`workers=1`) and reset on restart.
+- **RAM ceiling:** Render Free provides `512 MB RAM`; `mlxtend` FP-Growth (`numpy`/`scipy`/`pandas`/`scikit-learn`) should be monitored for memory pressure during heavy analysis runs.
+- **Manual synthetic baskets (never auto-run at startup):** To populate `1,600` synthetic baskets for the Partner FP-Growth demo inside a running Render Shell (remembering restarts erase them):
+
+```bash
+python -c "from app.core.config import load_settings; from app.db.combo_models import init_combo_db; from app.db.session import create_session_factory, create_sqlite_engine; from app.services.synthetic_data_service import generate_synthetic_baskets; s=load_settings(); e=create_sqlite_engine(s.database_path); init_combo_db(e); print(generate_synthetic_baskets(create_session_factory(e), seed=42, baskets_per_restaurant=400)); e.dispose()"
 ```
 
 ---
@@ -195,9 +235,9 @@ npm run build    # Vite production build
 
 **Development: Completed**
 
-**Backend Tests: 252 Passed**
+**Backend Tests: 252 Passed** *(plus new opt-in public-deploy config tests on `feature/smart-combo-backend`)*
 
-**Frontend Tests: 38 Passed**
+**Frontend Tests: 43 Passed**
 
 **Production Build: Passed**
 
