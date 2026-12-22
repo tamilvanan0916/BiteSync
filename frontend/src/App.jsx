@@ -39,23 +39,31 @@ import * as server from "./services/backend";
 import { create, join, bill, change } from "./services/orders";
 import { formatPaise as money } from "./utils/currency";
 import { catalogPhoto, handleImageError } from "./utils/imageFallback";
+import { getRestaurantMeta, getItemDescription } from "./utils/demoCatalogMeta";
 
 const Context = createContext(null),
   useShop = () => useContext(Context);
 const key = configuredMock ? "bs-campus-v2" : "bs-combo-sandbox-v1";
 const read = () => JSON.parse(localStorage.getItem(key) || "{}");
+const formatCampusLabel = (c) =>
+  !c ? "" : c.city ? `${c.name} · ${c.city}` : c.name;
 const Action = ({ to, children, light }) => (
   <Link className={"btn " + (light ? "light" : "")} to={to}>
     {children}
   </Link>
 );
-function Photo({ item }) {
+function Photo({ item, className }) {
   const { mock } = useShop();
   return (
     <img
+      className={className}
       alt={item.name}
-      src={mock ? "/" + item.id + ".jpg" : catalogPhoto(item.id)}
-      onError={(e) => handleImageError(e, "Food")}
+      src={
+        mock
+          ? "/" + item.id + ".jpg"
+          : catalogPhoto(item.id, item.name, item.category)
+      }
+      onError={(e) => handleImageError(e, item.name || "Food")}
     />
   );
 }
@@ -82,8 +90,14 @@ function Workspace({ mock }) {
     history = Object.values(groups)
       .filter((x) => x.closed && x.date)
       .sort((a, b) => b.date - a.date);
-  const campus = data.campus || catalog?.campuses[0]?.id,
-    rows = catalog?.rows.filter((r) => mock || r.campus_id === campus) || [],
+  const activeCampus =
+      catalog?.campuses.find((x) => x.id === data.campus) ||
+      catalog?.campuses[0] ||
+      null,
+    campus = activeCampus?.id || "",
+    rows =
+      catalog?.rows.filter((r) => mock || (campus && r.campus_id === campus)) ||
+      [],
     r = rows.find((x) => x.id === g?.rid);
   useEffect(() => {
     if (!mock) return;
@@ -257,11 +271,13 @@ function Workspace({ mock }) {
         b,
         history,
         campus,
+        activeCampus,
         groups,
         update,
         run,
         mutate,
         leave,
+        reloadCatalog: () => run(bootstrap),
         nav,
         say,
       }}
@@ -294,9 +310,13 @@ function Workspace({ mock }) {
       <main aria-busy={busy}>
         <ModeBar sandbox={mock && !configuredMock} live={!mock} />
         <div className="row meta">
-          <span>
-            <MapPin size={16} />
-            {catalog?.campuses.find((x) => x.id === campus)?.name}
+          <span className="campus-chip">
+            <MapPin size={16} aria-hidden="true" />
+            {activeCampus
+              ? formatCampusLabel(activeCampus)
+              : !catalog
+                ? "Loading campus…"
+                : "No campus available"}
           </span>
           <small>
             <span className={connected ? "source online" : "source"}>
@@ -344,7 +364,11 @@ function Workspace({ mock }) {
           </div>
         )}
         {busy && <div className="progress" />}
-        {toast && <aside role="status">{toast}</aside>}
+        {toast && (
+          <aside className="toast" role="status">
+            {toast}
+          </aside>
+        )}
         {!catalog ? (
           error ? (
             <button onClick={() => run(bootstrap)}>Retry backend</button>
@@ -412,35 +436,49 @@ function Actions() {
 }
 function Campus() {
   const { catalog, campus, data, save, g } = useShop();
+  const hasCampuses = catalog.campuses.length > 0;
   return (
     <select
       aria-label="Campus"
-      disabled={g && !g.closed}
-      value={campus}
+      disabled={(g && !g.closed) || !hasCampuses}
+      value={hasCampuses ? campus : ""}
       onChange={(e) => save({ ...data, campus: e.target.value })}
     >
-      {catalog.campuses.map((c) => (
-        <option key={c.id} value={c.id}>
-          {c.name}
-        </option>
-      ))}
+      {hasCampuses ? (
+        catalog.campuses.map((c) => (
+          <option key={c.id} value={c.id}>
+            {formatCampusLabel(c)}
+          </option>
+        ))
+      ) : (
+        <option value="">No campuses available</option>
+      )}
     </select>
   );
 }
 function Home({ dashboard }) {
-  const { mock } = useShop();
-  const { g, b, history, rows } = useShop();
+  const { mock, activeCampus, g, b, history, rows } = useShop();
   return (
     <>
       {dashboard ? (
         <>
-          <h1>
-            Welcome,{" "}
-            {g?.members.find((m) => m.id === g.active)?.name || "foodie"}!
-          </h1>
-          <Actions />
+          <div className="row dashboard-head">
+            <div>
+              <h1>
+                Welcome,{" "}
+                {g?.members.find((m) => m.id === g.active)?.name || "foodie"}!
+              </h1>
+              <p className="dashboard-subtitle">
+                <MapPin size={15} aria-hidden="true" />
+                {activeCampus
+                  ? formatCampusLabel(activeCampus)
+                  : "No campus selected · Simulated catalog"}
+              </p>
+            </div>
+            <Actions />
+          </div>
           {g ? (
-            <section>
+            <section className="status-card">
               <h2>
                 {g.name} ·{" "}
                 {g.closed
@@ -450,24 +488,41 @@ function Home({ dashboard }) {
                   : g.items.length + " cart lines"}
               </h2>
               <Link to="/cart">
-                {money(b.finalGroupTotalPaise)} total ·{" "}
-                {money(b.savings.estimatedTotalSavingsPaise)} estimated savings
-                →
+                {money(
+                  !mock && g.comboSavings?.combo_applied
+                    ? g.comboSavings.final_group_total_paise
+                    : b.finalGroupTotalPaise,
+                )}{" "}
+                total ·{" "}
+                {money(
+                  !mock && g.comboSavings?.combo_applied
+                    ? g.comboSavings.total_estimated_savings_paise
+                    : b.savings.estimatedTotalSavingsPaise,
+                )}{" "}
+                estimated savings →
               </Link>
             </section>
           ) : (
-            <p>No active group</p>
+            <section className="status-card">
+              <h2>No active group</h2>
+              <p>
+                Create a group cart or join friends with an 8-character code to
+                split delivery and apply Smart Combos.
+              </p>
+            </section>
           )}
           <Explore />
           <h2>Recent orders</h2>
           {history.length ? (
             <History list={history.slice(0, 3)} />
           ) : (
-            <p>
-              {mock
-                ? "No completed checkouts yet."
-                : "Order history is unavailable in backend mode."}
-            </p>
+            <section className="status-card">
+              <p>
+                {mock
+                  ? "No completed checkouts yet."
+                  : "Order history is unavailable in backend mode."}
+              </p>
+            </section>
           )}
         </>
       ) : (
@@ -506,43 +561,80 @@ function Home({ dashboard }) {
             <h2>Campus favourites</h2>
             <Link to="/food">View all →</Link>
           </div>
-          <div className="grid">
-            {rows.slice(0, 3).map((x) => (
-              <Card key={x.id} x={x} />
-            ))}
-          </div>
+          {rows.length ? (
+            <div className="grid">
+              {rows.slice(0, 3).map((x) => (
+                <Card key={x.id} x={x} />
+              ))}
+            </div>
+          ) : (
+            <section className="empty-state">
+              <h3>No simulated restaurants available</h3>
+              <p>
+                {mock
+                  ? "No restaurants are available for the selected campus."
+                  : "The backend returned an empty SIMULATED_CATALOG. Seed the catalog with python -m app.cli --seed and retry."}
+              </p>
+            </section>
+          )}
         </>
       )}
     </>
   );
 }
 function Card({ x }) {
-  const { mock } = useShop();
+  const { mock, activeCampus } = useShop();
+  const meta = getRestaurantMeta(x, activeCampus);
   return (
-    <Link className="card" to={"/menu/" + x.id}>
-      <Photo item={x} />
-      <div>
-        <div className="row">
+    <Link className="card restaurant-card" to={"/menu/" + x.id}>
+      <div className="card-media">
+        <Photo item={x} />
+        <span
+          className={"status-pill " + (meta.isOpen ? "is-open" : "is-closed")}
+        >
+          {meta.statusLabel}
+        </span>
+      </div>
+      <div className="card-body">
+        <div className="row card-title-row">
           <b>{x.name}</b>
           {x.rating && (
             <small className="rating">
-              <Star size={13} fill="currentColor" />
+              <Star size={13} fill="currentColor" aria-hidden="true" />
               {x.rating}
             </small>
           )}
         </div>
-        <p>{x.cuisines.join(" · ")}</p>
-        <span>
-          <Clock size={15} />
-          {x.isAvailable ? x.deliveryTimeMins + " min" : "Closed"}{" "}
-          {mock && " · " + money(x.priceForTwoPaise) + " for two"}
-        </span>
+        <p className="card-desc">{meta.description}</p>
+        <p className="card-cuisine">{x.cuisines.join(" · ")}</p>
+        <div className="card-meta-list">
+          <span>
+            <MapPin size={14} aria-hidden="true" />
+            {meta.locationLabel}
+          </span>
+          {meta.campusLabel && (
+            <small className="card-campus">{meta.campusLabel}</small>
+          )}
+          <span>
+            <Clock size={14} aria-hidden="true" />
+            {meta.hoursRange} {meta.timezone} · {meta.statusDetail}
+            {x.deliveryTimeMins ? ` · ${x.deliveryTimeMins} min` : ""}
+          </span>
+          <small className="demo-hours-note">
+            Demo hours ({meta.timezone}){mock && x.priceForTwoPaise ? " · " + money(x.priceForTwoPaise) + " for two" : ""}
+          </small>
+        </div>
         {x.offerBadge && (
           <strong>
-            <TicketPercent size={16} />
+            <TicketPercent size={16} aria-hidden="true" />
             {x.offerBadge}
           </strong>
         )}
+        <div className="card-cta">
+          <span className="view-menu-btn">
+            View Menu <ArrowRight size={15} aria-hidden="true" />
+          </span>
+        </div>
       </div>
     </Link>
   );
@@ -567,14 +659,16 @@ export function filter(rows, q, cat, flags, sort) {
     );
 }
 function Explore() {
-  const { mock } = useShop();
-  const { rows, campus } = useShop(),
+  const { mock, rows, campus, reloadCatalog } = useShop(),
     [q, Q] = useState(""),
     [cat, C] = useState(""),
     [flags, F] = useState({}),
     [sort, S] = useState(mock ? "rating" : "deliveryTimeMins");
 
   const query = mock ? "" : q.trim();
+  const hasFilters = Boolean(
+    q.trim() || cat || Object.values(flags).some(Boolean),
+  );
   const [results, show] = useState(null);
   useEffect(() => {
     show(null);
@@ -597,6 +691,9 @@ function Explore() {
       controller.abort();
     };
   }, [query, campus]);
+  const categories = mock
+    ? FOOD_CATEGORIES.map((c) => c.label)
+    : ["All", ...new Set(rows.flatMap((r) => r.cuisines).filter(Boolean))];
   const found = filter(
     query ? results?.matches || [] : rows,
     mock ? q : "",
@@ -604,26 +701,33 @@ function Explore() {
     flags,
     sort,
   );
+  function clearFilters() {
+    Q("");
+    C("");
+    F({});
+  }
 
   return (
     <>
       <h2>Find your next bite</h2>
       <label className="search">
-        <Search />
+        <Search size={18} aria-hidden="true" />
         <input
           maxLength={100}
-          placeholder="Search restaurants or cuisine"
+          placeholder={
+            mock
+              ? "Search restaurants, cuisine, or dishes"
+              : "Search restaurants or cuisine"
+          }
           value={q}
           onChange={(e) => Q(e.target.value)}
         />
       </label>
       <div className="wrap">
-        {(mock
-          ? FOOD_CATEGORIES.map((c) => c.label)
-          : ["All", ...new Set(rows.flatMap((r) => r.cuisines))]
-        ).map((c) => (
+        {categories.map((c) => (
           <button
             key={c}
+            type="button"
             className={(cat || "All") === c ? "" : "light"}
             onClick={() => C(c === "All" ? "" : c)}
           >
@@ -634,7 +738,7 @@ function Explore() {
       <div className="wrap">
         {mock &&
           ["Veg", "Budget", "Offers"].map((k) => (
-            <label key={k}>
+            <label key={k} className="check-label">
               <input
                 type="checkbox"
                 checked={!!flags[k]}
@@ -653,42 +757,106 @@ function Explore() {
           {mock && <option value="priceForTwoPaise">Lowest price</option>}
         </select>
       </div>
-      <div className="grid">
-        {found.map((x) => (
-          <Card key={x.id} x={x} />
-        ))}
-      </div>
+      {found.length > 0 && (
+        <div className="grid">
+          {found.map((x) => (
+            <Card key={x.id} x={x} />
+          ))}
+        </div>
+      )}
       {query && !results ? (
-        <p role="status">Searching restaurants…</p>
+        <section className="empty-state" role="status">
+          <p>Searching restaurants…</p>
+        </section>
       ) : results?.error ? (
-        <p role="alert">{results.error}</p>
+        <section className="empty-state" role="alert">
+          <p>{results.error}</p>
+        </section>
       ) : (
-        !found.length && (
-          <p>No matches. Try another cuisine or clear a filter.</p>
-        )
+        !found.length &&
+        (!hasFilters && rows.length === 0 ? (
+          <section className="empty-state">
+            <h3>No simulated restaurants available</h3>
+            <p>
+              {mock
+                ? "No restaurants are available for the selected campus."
+                : "The backend returned an empty SIMULATED_CATALOG. Seed the catalog with python -m app.cli --seed and retry."}
+            </p>
+            {!mock && (
+              <button type="button" onClick={reloadCatalog}>
+                Retry catalog
+              </button>
+            )}
+          </section>
+        ) : (
+          <section className="empty-state">
+            <p>No matches. Try another cuisine or clear a filter.</p>
+            {hasFilters && (
+              <button type="button" className="light" onClick={clearFilters}>
+                Clear filters
+              </button>
+            )}
+          </section>
+        ))
       )}
     </>
   );
 }
 function GroupForm({ joining }) {
-  const { mock } = useShop();
-  const { rows, groups, update, campus, nav, run, g } = useShop(),
-    [code, set] = useState("");
-  const preview = mock ? groups[code] : undefined,
-    selected = new URLSearchParams(location.search).get("r");
+  const {
+    mock,
+    catalog,
+    data,
+    save,
+    rows,
+    groups,
+    update,
+    campus,
+    nav,
+    run,
+    g,
+  } = useShop();
+  const { search } = useLocation();
+  const [code, set] = useState("");
+  const preview = mock ? groups[code] : undefined;
+  const selected = new URLSearchParams(search).get("r");
+  const available = rows.filter((x) => x.isAvailable);
+  const [rid, setRid] = useState(
+    () =>
+      (selected && available.some((x) => x.id === selected)
+        ? selected
+        : available[0]?.id) || "",
+  );
+  useEffect(() => {
+    if (joining || mock || !selected || (g && !g.closed)) return;
+    const match = catalog?.rows.find((x) => x.id === selected);
+    if (match?.campus_id && match.campus_id !== campus) {
+      save({ ...data, campus: match.campus_id });
+    }
+  }, [joining, mock, selected]);
+  useEffect(() => {
+    if (joining) return;
+    setRid((current) => {
+      if (current && available.some((x) => x.id === current)) return current;
+      if (selected && available.some((x) => x.id === selected)) return selected;
+      return available[0]?.id || "";
+    });
+  }, [joining, campus, selected, catalog, rows.length]);
   function submit(e) {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target));
     run(async () => {
       const name = f.host.trim();
       if (!name || (!joining && !f.name.trim())) throw Error("Enter a name");
+      if (!joining && (!campus || !available.some((x) => x.id === rid)))
+        throw Error("Select an available campus and restaurant.");
       if (!mock && g && !g.closed)
         throw Error("Finish your current group first");
       if (mock)
         update(
           joining
             ? join(preview, name)
-            : create({ ...f, host: name, max: Number(f.max), campus }),
+            : create({ ...f, rid, host: name, max: Number(f.max), campus }),
         );
       else {
         const session = await server.request(
@@ -697,9 +865,9 @@ function GroupForm({ joining }) {
             ? { join_code: code, display_name: name }
             : {
                 display_name: name,
-                title: f.name,
+                title: f.name.trim(),
                 campus_id: campus,
-                restaurant_id: f.rid,
+                restaurant_id: rid,
                 max_members: Number(f.max),
               },
         );
@@ -745,18 +913,50 @@ function GroupForm({ joining }) {
           <label>
             Campus
             <Campus />
+            {!catalog.campuses.length && (
+              <small className="field-hint">
+                No active campuses available. Seed the simulated catalog first.
+              </small>
+            )}
           </label>
           <label>
             Restaurant
-            <select required name="rid" defaultValue={selected || undefined}>
-              {rows
-                .filter((x) => x.isAvailable)
-                .map((r) => (
+            <select
+              required
+              name="rid"
+              disabled={!available.length}
+              value={available.length ? rid : ""}
+              onChange={(e) => setRid(e.target.value)}
+            >
+              {available.length ? (
+                available.map((r) => (
                   <option key={r.id} value={r.id}>
                     {r.name}
                   </option>
-                ))}
+                ))
+              ) : (
+                <option value="">No restaurants available</option>
+              )}
             </select>
+            {!available.length && (
+              <small className="field-hint">
+                No open restaurants are available for the selected campus.
+              </small>
+            )}
+            {(() => {
+              const picked = available.find((x) => x.id === rid);
+              if (!picked) return null;
+              const pm = getRestaurantMeta(
+                picked,
+                catalog.campuses.find((c) => c.id === campus),
+              );
+              return (
+                <small className="field-hint field-info">
+                  {pm.locationLabel} · {picked.cuisines.join(" · ")} · Demo
+                  hours: {pm.hoursRange} {pm.timezone} ({pm.statusLabel})
+                </small>
+              );
+            })()}
           </label>
           <label>
             Collection point {!mock && "(host note only)"}
@@ -783,7 +983,9 @@ function GroupForm({ joining }) {
         {joining ? "Student display name" : "Host name"}
         <input maxLength={40} name="host" required />
       </label>
-      <button>{joining ? "Join" : "Create cart"}</button>
+      <button disabled={!joining && (!campus || !rid)}>
+        {joining ? "Join" : "Create cart"}
+      </button>
     </form>
   );
 }
@@ -837,12 +1039,13 @@ function Qty({ item }) {
   );
 }
 function Menu() {
-  const { mock } = useShop();
-  const { rows, g, b, run } = useShop(),
+  const { mock, activeCampus, rows, g, b, run } = useShop(),
     id = useLocation().pathname.split("/").pop(),
     x = rows.find((r) => r.id === id);
   const [items, set] = useState(x?.menu),
     [veg, V] = useState(false),
+    [dishQ, setDishQ] = useState(""),
+    [dishCat, setDishCat] = useState(""),
     [failed, markFailed] = useState(false);
   function fetchMenu() {
     run(async () => {
@@ -861,46 +1064,149 @@ function Menu() {
   if (!x) return <Empty />;
   if (!items)
     return (
-      <section>
+      <section className="empty-state">
         {failed ? (
           <button onClick={fetchMenu}>Retry menu</button>
         ) : (
-          "Loading menu…"
+          <p role="status">Loading menu…</p>
         )}{" "}
         <Link to="/food">Back to restaurants</Link>
       </section>
     );
+  const meta = getRestaurantMeta(x, activeCampus);
+  const itemCategories = [
+    "All",
+    ...new Set(items.map((i) => i.category).filter(Boolean)),
+  ];
   const active = g && !g.closed && g.rid === id,
-    shown = items?.filter((i) => !veg || i.isVeg);
+    dishNeedle = dishQ.trim().toLowerCase(),
+    shown = items?.filter(
+      (i) =>
+        (!veg || i.isVeg) &&
+        (!dishCat || i.category === dishCat) &&
+        (!dishNeedle ||
+          `${i.name} ${i.category || ""} ${getItemDescription(i)}`
+            .toLowerCase()
+            .includes(dishNeedle)),
+    );
   return (
     <>
       <Link to="/food">← Explore</Link>
-      <h1>{x.name}</h1>
-      <p>
-        {x.cuisines.join(" · ")} · {x.deliveryTimeMins} min · {x.offerBadge}
-      </p>
-      {!x.isAvailable ? (
-        <strong>Restaurant closed</strong>
-      ) : active ? (
-        <section className="row">
-          <Switch />
-          <Action to="/cart">Cart · {money(b.finalGroupTotalPaise)}</Action>
-        </section>
-      ) : g && !g.closed ? (
-        <p>
-          Your cart belongs to another restaurant.{" "}
-          <Link to="/cart">View group</Link>
-        </p>
-      ) : (
-        <Action to={"/create?r=" + id}>Create Group to add items</Action>
-      )}
-      <div className="wrap">
-        <label>
+      <section className="restaurant-banner">
+        <div className="restaurant-cover">
+          <Photo item={x} />
+          <span
+            className={"status-pill " + (meta.isOpen ? "is-open" : "is-closed")}
+          >
+            {meta.statusLabel}
+          </span>
+        </div>
+        <div className="restaurant-info">
+          <div className="row card-title-row">
+            <h1>{x.name}</h1>
+            {x.rating && (
+              <small className="rating">
+                <Star size={14} fill="currentColor" aria-hidden="true" />
+                {x.rating}
+              </small>
+            )}
+          </div>
+          <p className="restaurant-desc">{meta.description}</p>
+          <p className="card-cuisine">
+            {x.cuisines.join(" · ")}
+            {x.deliveryTimeMins ? ` · ~${x.deliveryTimeMins} min est.` : ""}
+            {x.offerBadge ? " · " + x.offerBadge : ""}
+          </p>
+          <div className="restaurant-facts">
+            <span>
+              <MapPin size={15} aria-hidden="true" />
+              {meta.campusLabel ? `${meta.campusLabel} · ` : ""}
+              {meta.locationLabel}
+            </span>
+            <span>
+              <Clock size={15} aria-hidden="true" />
+              Opening Hours: {meta.hoursRange} {meta.timezone} (
+              {meta.statusLabel}
+              {meta.statusDetail ? ` · ${meta.statusDetail}` : ""})
+            </span>
+            <small className="demo-hours-note">
+              Operating hours and campus locations are illustrative demo
+              information ({meta.timezone}).
+            </small>
+          </div>
+          <div className="wrap banner-actions">
+            {!x.isAvailable ? (
+              <strong>Restaurant currently unavailable</strong>
+            ) : active ? (
+              <>
+                <Switch />
+                <Action to="/cart">
+                  Cart · {money(b.finalGroupTotalPaise)}
+                </Action>
+              </>
+            ) : g && !g.closed ? (
+              <p>
+                Your cart belongs to another restaurant.{" "}
+                <Link to="/cart">View group</Link>
+              </p>
+            ) : (
+              <Action to={"/create?r=" + id}>Create Group to add items</Action>
+            )}
+          </div>
+        </div>
+      </section>
+      <div className="menu-controls">
+        <label className="search menu-search">
+          <Search size={18} aria-hidden="true" />
+          <input
+            aria-label="Search dishes"
+            maxLength={80}
+            placeholder="Search dishes or category"
+            value={dishQ}
+            onChange={(e) => setDishQ(e.target.value)}
+          />
+        </label>
+        <label className="check-label">
           <input type="checkbox" checked={veg} onChange={() => V(!veg)} />
           Vegetarian dishes
         </label>
       </div>
-      {shown && !shown.length && <p>No dishes available.</p>}
+      {itemCategories.length > 1 && (
+        <div className="wrap menu-cats">
+          {itemCategories.map((c) => (
+            <button
+              key={c}
+              type="button"
+              className={(dishCat || "All") === c ? "" : "light"}
+              onClick={() => setDishCat(c === "All" ? "" : c)}
+            >
+              {c}
+            </button>
+          ))}
+        </div>
+      )}
+      {shown && !shown.length && (
+        <section className="empty-state">
+          <p>
+            {items.length === 0
+              ? "No dishes available."
+              : "No dishes match your filter."}
+          </p>
+          {(veg || dishNeedle || dishCat) && (
+            <button
+              type="button"
+              className="light"
+              onClick={() => {
+                V(false);
+                setDishQ("");
+                setDishCat("");
+              }}
+            >
+              Clear filter
+            </button>
+          )}
+        </section>
+      )}
       {[...new Set(shown?.map((i) => i.category))].map((c) => (
         <div key={c}>
           <h2>{c}</h2>
@@ -908,17 +1214,41 @@ function Menu() {
             {shown
               .filter((i) => i.category === c)
               .map((i) => (
-                <article className="card" key={i.id}>
+                <article className="card food-card" key={i.id}>
                   <Photo item={i} />
-                  <div>
-                    <small>{i.isVeg ? "🟢 Veg" : "🔴 Non-veg"}</small>
+                  <div className="card-body">
+                    <div className="row food-badges">
+                      <small
+                        className={i.isVeg ? "diet-pill veg" : "diet-pill nonveg"}
+                      >
+                        {i.isVeg ? "Veg" : "Non-veg"}
+                      </small>
+                      <small
+                        className={
+                          i.is_available === false
+                            ? "avail-pill unavailable"
+                            : "avail-pill available"
+                        }
+                      >
+                        {i.is_available === false ? "Unavailable" : "Available"}
+                      </small>
+                    </div>
                     <h3>{i.name}</h3>
-                    <p>{i.description}</p>
-                    <div className="row">
-                      <b>{money(i.pricePaise)}</b>
-                      {i.is_available === false
-                        ? "Unavailable"
-                        : active && x.isAvailable && <Qty item={i} />}
+                    <p className="card-desc">{getItemDescription(i)}</p>
+                    <div className="row food-footer">
+                      <b className="food-price">{money(i.pricePaise)}</b>
+                      {i.is_available === false ? (
+                        <small className="field-hint">Unavailable</small>
+                      ) : active && x.isAvailable ? (
+                        <Qty item={i} />
+                      ) : (
+                        <Link
+                          className="btn light btn-sm"
+                          to={"/create?r=" + id}
+                        >
+                          Start group
+                        </Link>
+                      )}
                     </div>
                   </div>
                 </article>

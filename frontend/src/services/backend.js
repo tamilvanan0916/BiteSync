@@ -99,7 +99,10 @@ export async function searchRestaurants(q = "", campus, signal) {
   } while (offset != null);
   return rows.map((r) => ({
     ...r,
-    cuisines: (r.cuisine_summary || "").split(", "),
+    cuisines: (r.cuisine_summary || "")
+      .split(",")
+      .map((c) => c.trim())
+      .filter(Boolean),
     deliveryTimeMins: r.eta_minutes,
     isAvailable: ["OPEN", "AVAILABLE"].includes(
       r.availability_status?.toUpperCase(),
