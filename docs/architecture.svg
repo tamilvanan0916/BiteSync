@@ -1,0 +1,24 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 610" width="960" height="610" font-family="Arial, sans-serif" text-anchor="middle">
+<title>BiteSync architecture</title>
+<rect width="960" height="610" rx="22" fill="#f6f8fc"/>
+<g fill="#363080"><rect x="40" y="26" width="425" height="82" rx="13" fill="#e7e5ff"/><text x="252.5" y="64" font-size="21" font-weight="bold">Student portal</text><text x="252.5" y="88" font-size="16">Member session · React + Vite</text></g>
+<g fill="#363080"><rect x="495" y="26" width="425" height="82" rx="13" fill="#e7e5ff"/><text x="707.5" y="64" font-size="21" font-weight="bold">Partner dashboard</text><text x="707.5" y="88" font-size="16">Partner key · React + Vite</text></g>
+<g fill="#fff"><rect x="40" y="149" width="880" height="75" rx="13" fill="#192e51"/><text x="480" y="183.5" font-size="21" font-weight="bold">FastAPI v0.7.0</text><text x="480" y="207.5" font-size="16">HTTP requests via Axios</text></g>
+<g fill="#363080"><rect x="40" y="265" width="280" height="88" rx="13" fill="#e7e5ff"/><text x="180" y="306" font-size="21" font-weight="bold">Catalog</text><text x="180" y="330" font-size="16">Seeded campus menus</text></g>
+<g fill="#363080"><rect x="340" y="265" width="280" height="88" rx="13" fill="#e7e5ff"/><text x="480" y="306" font-size="21" font-weight="bold">Group ordering</text><text x="480" y="330" font-size="16">Shared cart · Item ownership</text></g>
+<g fill="#363080"><rect x="640" y="265" width="280" height="88" rx="13" fill="#e7e5ff"/><text x="780" y="306" font-size="21" font-weight="bold">Smart Combo</text><text x="780" y="330" font-size="16">FP-Growth · Synthetic baskets</text></g>
+<g fill="#526077"><rect x="40" y="394" width="280" height="84" rx="13" fill="#e6eaf1"/><text x="180" y="433" font-size="21" font-weight="bold">Swiggy MCP</text><text x="180" y="457" font-size="16">Read-only · Disconnected</text></g>
+<g fill="#075e52"><rect x="340" y="394" width="280" height="84" rx="13" fill="#d2f5ed"/><text x="480" y="433" font-size="21" font-weight="bold">Checkout</text><text x="480" y="457" font-size="16">Cart matching · Bill splitting</text></g>
+<g fill="#075e52"><rect x="640" y="394" width="280" height="84" rx="13" fill="#d2f5ed"/><text x="780" y="433" font-size="21" font-weight="bold">Partner review</text><text x="780" y="457" font-size="16">Offer activation · Analytics</text></g>
+<g fill="#fff"><rect x="40" y="519" width="880" height="70" rx="13" fill="#192e51"/><text x="480" y="551" font-size="21" font-weight="bold">SQLite</text><text x="480" y="575" font-size="16">Catalog · Groups · Offers · Finalized bills</text></g>
+<g transform="translate(252 108)"><path d="M0 0V32" stroke="#536984" stroke-width="2" /><path fill="#536984" d="M-6 30H6L0 40Z"/></g>
+<g transform="translate(708 108)"><path d="M0 0V32" stroke="#536984" stroke-width="2" /><path fill="#536984" d="M-6 30H6L0 40Z"/></g>
+<g transform="translate(180 224)"><path d="M0 0V32" stroke="#536984" stroke-width="2" /><path fill="#536984" d="M-6 30H6L0 40Z"/></g>
+<g transform="translate(480 224)"><path d="M0 0V32" stroke="#536984" stroke-width="2" /><path fill="#536984" d="M-6 30H6L0 40Z"/></g>
+<g transform="translate(780 224)"><path d="M0 0V32" stroke="#536984" stroke-width="2" /><path fill="#536984" d="M-6 30H6L0 40Z"/></g>
+<g transform="translate(180 353)"><path d="M0 0V32" stroke="#536984" stroke-width="2" stroke-dasharray="5 4"/><path fill="#536984" d="M-6 30H6L0 40Z"/></g>
+<g transform="translate(480 353)"><path d="M0 0V32" stroke="#536984" stroke-width="2" /><path fill="#536984" d="M-6 30H6L0 40Z"/></g>
+<g transform="translate(780 353)"><path d="M0 0V32" stroke="#536984" stroke-width="2" /><path fill="#536984" d="M-6 30H6L0 40Z"/></g>
+<g transform="translate(480 478)"><path d="M0 0V32" stroke="#536984" stroke-width="2" /><path fill="#536984" d="M-6 30H6L0 40Z"/></g>
+<g transform="translate(780 478)"><path d="M0 0V32" stroke="#536984" stroke-width="2" /><path fill="#536984" d="M-6 30H6L0 40Z"/></g>
+<path fill="#536984" d="M640 435h-10v-5l-10 6 10 6v-5h10Z"/><path d="M40 309H20V554H32" stroke="#536984" stroke-width="2" fill="none"/><path fill="#536984" d="M30 548v12l10-6Z"/></svg>

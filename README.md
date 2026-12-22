@@ -41,25 +41,7 @@ These are illustrative fees. The API calculates in integer paise and assigns lef
 
 ## Architecture
 
-```mermaid
-flowchart TD
-    S[Student portal] -->|Member session| C[React + Vite]
-    P[Partner dashboard] -->|Partner key| C
-    C -->|HTTP via Axios| A[FastAPI v0.7.0]
-    A --> G[Groups and shared cart]
-    A --> R[Combo review and analytics]
-    B[Synthetic baskets] --> F[FP-Growth]
-    F --> R
-    R -->|Active offers| M[Cart matching]
-    G --> M
-    M --> D[Bill splitting and finalization]
-    G --> DB[(SQLite)]
-    R --> DB
-    D --> DB
-    A --> K[Catalog service]
-    K --> DB
-    K -. optional read-only .-> X[Swiggy MCP · disconnected]
-```
+![Student and partner portals connect to FastAPI for catalog browsing, shared carts, combo approval and billing. SQLite stores the results.](docs/architecture.svg)
 
 The React adapter translates API fields for both portals. Checkout reads the base bill from `/split` and the discounted bill from `/combo-savings` under `/api/groups/{id}`. FastAPI owns both calculations. The local demo runs one worker because rate limits and some session state live in memory.
 
