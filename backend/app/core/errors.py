@@ -117,6 +117,42 @@ class PriceUnavailableError(AppError):
     message = "Menu item is currently unavailable."
 
 
+class PartnerAuthNotConfiguredError(AppError):
+    status_code = 503
+    code = "PARTNER_AUTH_NOT_CONFIGURED"
+    message = "Partner authentication is not configured on this server."
+
+
+class InvalidStateTransitionError(AppError):
+    status_code = 409
+    code = "INVALID_STATE_TRANSITION"
+    message = "Requested combo state transition is not permitted."
+
+
+class ComboNotApplicableError(AppError):
+    status_code = 409
+    code = "COMBO_NOT_APPLICABLE"
+    message = "Combo cannot be applied to the current group cart."
+
+
+class ComboAlreadyAppliedError(AppError):
+    status_code = 409
+    code = "COMBO_ALREADY_APPLIED"
+    message = "A combo is already applied to this group. Remove it before applying another."
+
+
+class ProviderUnavailableError(AppError):
+    status_code = 503
+    code = "PROVIDER_UNAVAILABLE"
+    message = "External food provider is temporarily unavailable."
+
+
+class ProviderBadResponseError(AppError):
+    status_code = 502
+    code = "PROVIDER_BAD_RESPONSE"
+    message = "External food provider returned an invalid response."
+
+
 class RateLimitedError(AppError):
     status_code = 429
     code = "RATE_LIMITED"

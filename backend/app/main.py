@@ -14,15 +14,30 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app.api.routes import campuses, catalog, demo_session, groups, health
+from app.api.routes import (
+    analytics,
+    campuses,
+    catalog,
+    combos,
+    demo_session,
+    groups,
+    health,
+    swiggy,
+)
 from app.core.config import Settings, load_settings
 from app.core.errors import error_payload, register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.rate_limit import SlidingWindowRateLimiter
+from app.db.combo_models import init_combo_db
 from app.db.session import create_session_factory, create_sqlite_engine, init_db
+from app.services.analytics_service import AnalyticsService
 from app.services.catalog_service import LocalSimulatedCatalogProvider
+from app.services.combo_ml_service import ComboMLService
+from app.services.combo_service import ComboService
 from app.services.demo_session_service import DemoSessionService
 from app.services.group_service import GroupService
+from app.swiggy.adapter import SwiggyCatalogAdapter
+from app.swiggy.client import ReadOnlySwiggyMCPClient
 
 MAX_JSON_BODY_BYTES = 16384
 _CONTENT_LENGTH_RE = re.compile(rb"[0-9]+")
@@ -165,10 +180,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ttl_seconds=resolved_settings.demo_session_ttl_seconds,
         max_active_sessions=resolved_settings.demo_session_max_active,
     )
+    combo_service = ComboService(session_factory)
+    combo_ml_service = ComboMLService(session_factory)
+    analytics_service = AnalyticsService(session_factory)
+    swiggy_client = ReadOnlySwiggyMCPClient(
+        enabled=resolved_settings.swiggy_mcp_enabled,
+        server_url=resolved_settings.swiggy_mcp_url,
+        token_dir=resolved_settings.swiggy_token_dir,
+        timeout_seconds=resolved_settings.swiggy_mcp_timeout_seconds,
+    )
+    swiggy_adapter = SwiggyCatalogAdapter(
+        client=swiggy_client,
+        fallback_catalog=catalog_provider,
+        campus_lat=resolved_settings.swiggy_campus_lat,
+        campus_lng=resolved_settings.swiggy_campus_lng,
+    )
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         init_db(engine)
+        init_combo_db(engine)
         try:
             yield
         finally:
@@ -176,7 +207,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(
         title="BiteSync Backend",
-        version="0.6.0",
+        version="0.7.0",
         docs_url="/docs",
         redoc_url="/redoc",
         openapi_url="/openapi.json",
@@ -189,14 +220,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.catalog_provider = catalog_provider
     app.state.group_service = group_service
     app.state.demo_session_service = demo_session_service
+    app.state.combo_service = combo_service
+    app.state.combo_ml_service = combo_ml_service
+    app.state.analytics_service = analytics_service
+    app.state.swiggy_adapter = swiggy_adapter
 
     app.add_middleware(_MaxJsonBodySizeMiddleware, max_bytes=MAX_JSON_BODY_BYTES)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[resolved_settings.frontend_origin],
         allow_credentials=False,
-        allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
-        allow_headers=["Content-Type", "X-Demo-Token", "X-Member-Token"],
+        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type", "X-Demo-Token", "X-Member-Token", "X-Partner-Key"],
         expose_headers=["Retry-After"],
     )
     app.add_middleware(_NoSniffMiddleware)
@@ -207,4 +242,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(campuses.router)
     app.include_router(catalog.router)
     app.include_router(groups.router)
+    app.include_router(combos.router)
+    app.include_router(analytics.router)
+    app.include_router(swiggy.router)
     return app

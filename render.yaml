@@ -1,0 +1,41 @@
+# Render Free Web Service blueprint (strict Rs 0/month configuration).
+# - plan: free (no paid compute, no paid persistent disk, no paid database).
+# - Single worker/instance only (SQLite + in-memory demo sessions & rate limits).
+# - /tmp/bitesync.db is EPHEMERAL: restarts, redeploys, and idle spin-downs
+#   erase runtime groups and any manually seeded synthetic baskets.
+#   app.cli --seed restores the simulated campus catalog on each boot.
+services:
+  - type: web
+    name: bitesync-backend
+    runtime: python
+    plan: free
+    region: singapore
+    branch: feature/smart-combo-backend
+    rootDir: backend
+    numInstances: 1
+    healthCheckPath: /api/health
+    buildCommand: pip install -r requirements.txt
+    startCommand: BITESYNC_PORT=$PORT python -m app.cli --seed && BITESYNC_PORT=$PORT python -m app.server
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      - key: BITESYNC_ENV_FILE
+        value: ""
+      - key: BITESYNC_ALLOW_PUBLIC_DEPLOY
+        value: "true"
+      - key: BITESYNC_HOST
+        value: 0.0.0.0
+      - key: BITESYNC_DATABASE_PATH
+        value: /tmp/bitesync.db
+      - key: BITESYNC_MAX_GROUP_SIZE
+        value: "10"
+      - key: BITESYNC_SHARED_CHARGE_SIMULATED_PAISE
+        value: "3000"
+      - key: BITESYNC_SOLO_FEE_ASSUMED_PAISE
+        value: "3000"
+      - key: BITESYNC_SWIGGY_MCP_ENABLED
+        value: "false"
+      - key: BITESYNC_FRONTEND_ORIGIN
+        sync: false
+      - key: BITESYNC_PARTNER_API_KEY
+        sync: false

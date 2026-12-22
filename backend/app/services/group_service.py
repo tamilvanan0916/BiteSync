@@ -58,6 +58,7 @@ from app.db.models import (
     normalize_display_name,
 )
 from app.db.session import read_session, write_transaction
+from app.services.combo_service import ComboService
 from app.services.split_service import (
     CartLineInput,
     MemberOrderInput,
@@ -1011,6 +1012,17 @@ class GroupService:
                     )
                 )
             session.flush()
+
+            # Revalidate and snapshot any applied Smart Combo atomically before closing.
+            ComboService(
+                self._session_factory,
+                wall_clock=self._wall_clock,
+            ).persist_snapshot_if_applied_in_session(
+                session,
+                group.id,
+                bill_split_id,
+                now,
+            )
 
             group.status = "CLOSED"
             group.closed_at = now_iso
