@@ -204,6 +204,8 @@ On ephemeral storage, a disk reset loses groups, finalized bills, analytics and 
 | **Production build** | `frontend/` | `npm run build` | **Passed** (`2,086` modules transformed, exit code `0`). |
 | **Live two-user checkout** | Two browser profiles | Join, add items, review and finalize | Both saw ₹167.02 + ₹110.98 = ₹278 and a read-only bill after finalization. |
 
+**Restart check** · In a local server test, the same four recommendations remained available after restart. Repeating analysis added no duplicates. Starting with empty storage rebuilt 1,600 synthetic baskets and analysis produced four recommendations for Campus Spice Kitchen.
+
 **Reproduce the demo** · Create a group, join with the eight-character code in a second browser profile and add different items. Compare both totals, finalize as the host and check that neither member can edit the bill. This is a functional test with simulated prices. Campus validation is a separate activity.
 
 ## Swiggy MCP Integration Status

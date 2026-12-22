@@ -1,7 +1,7 @@
 # BiteSync Stage 8A — Frontend ↔ Backend API Mapping Matrix (v0.7.0 Frozen)
 
-**Frozen Backend Contract:** [SMART_COMBO_API_CONTRACT.md](file:///D:/BiteSync/docs/SMART_COMBO_API_CONTRACT.md) (`v0.7.0`, `41/41` typed OpenAPI operations)  
-**Frontend Branches Inspected (read-only):** `origin/integration-yuvashri` (`5ec154ad`), `origin/frontend-yuvashri` (`980539d0`)  
+**Frozen Backend Contract:** [SMART_COMBO_API_CONTRACT.md](SMART_COMBO_API_CONTRACT.md) (`v0.7.0`, `41/41` typed OpenAPI operations)<br>
+**Frontend Branches Inspected (read-only):** `origin/integration-yuvashri` (`5ec154ad`), `origin/frontend-yuvashri` (`980539d0`)<br>
 **Scope:** Mapping only — **no backend contract changes (`v0.8.0` deferred)** and **no frontend modifications**.
 
 > **Status Legend**

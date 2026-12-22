@@ -1,8 +1,8 @@
 # BiteSync Stage 8A — Frontend Integration Handoff (for Yuvashri)
 
-**Target Backend Contract:** **v0.7.0** (frozen — [SMART_COMBO_API_CONTRACT.md](file:///D:/BiteSync/docs/SMART_COMBO_API_CONTRACT.md))  
-**Full Operation Mapping:** [STAGE_8A_INTEGRATION_MAPPING.md](file:///D:/BiteSync/docs/STAGE_8A_INTEGRATION_MAPPING.md)  
-**Test Plan:** [STAGE_8A_INTEGRATION_TEST_PLAN.md](file:///D:/BiteSync/docs/STAGE_8A_INTEGRATION_TEST_PLAN.md)
+**Target Backend Contract:** **v0.7.0** (frozen — [SMART_COMBO_API_CONTRACT.md](SMART_COMBO_API_CONTRACT.md))<br>
+**Full Operation Mapping:** [STAGE_8A_INTEGRATION_MAPPING.md](STAGE_8A_INTEGRATION_MAPPING.md)<br>
+**Test Plan:** [STAGE_8A_INTEGRATION_TEST_PLAN.md](STAGE_8A_INTEGRATION_TEST_PLAN.md)
 
 > This handoff lets you connect `frontend/src/combos/` and `frontend/src/services/` directly to the verified **v0.7.0** FastAPI backend **without guessing** endpoints, headers, schemas, or billing behavior. Do **not** implement `version` / `expected_version` / `cart_version` / `quote_id` / `idempotency_key` — v0.7.0 uses `extra="forbid"` and rejects unknown fields with `422`.
 
@@ -204,7 +204,7 @@ Response (`200 OK` — same schema as `GET /api/groups/{group_id}/combo-savings`
 ```
 
 ### Simulated Completion (`POST /api/groups/{group_id}/record-simulated-completion`, Owner `X-Member-Token`)
-Request: `{ "meal_period": "dinner" }`  
+Request: `{ "meal_period": "dinner" }`<br>
 Response (`201` first call / `200` idempotent repeat — identical schema):
 ```json
 {

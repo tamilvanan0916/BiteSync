@@ -1,15 +1,15 @@
 # BiteSync Smart Combo Intelligence — Backend Progress Report (Stage 7G)
 
-**Date:** 2026-12-22  
-**Branch:** `feature/smart-combo-backend` (from `9e0825c576d7e7199f8e609f215100cc4cc80748`)  
-**API Version:** `0.7.0` (`41/41` typed OpenAPI operations)  
+**Date:** 2026-12-22<br>
+**Branch:** `feature/smart-combo-backend` (from `9e0825c576d7e7199f8e609f215100cc4cc80748`)<br>
+**API Version:** `0.7.0` (`41/41` typed OpenAPI operations)<br>
 **Git Status:** Uncommitted working tree (no commit, push, or merge performed)
 
 ---
 
 ## 1. Executive Summary
 
-All Stage 7G release-blocking, high-priority, medium-priority, and safe low-priority defects identified in the independent Stage 7 Final Audit have been fixed, tested, and verified. The named remote frontend branches (`origin/frontend-yuvashri` and `origin/integration-yuvashri`) were fetched read-only and inspected, producing a complete field-by-field compatibility matrix in [SMART_COMBO_API_CONTRACT.md](file:///D:/BiteSync/docs/SMART_COMBO_API_CONTRACT.md#7-frontend-compatibility-matrix-originintegration-yuvashri-vs-backend-v070).
+All Stage 7G release-blocking, high-priority, medium-priority, and safe low-priority defects identified in the independent Stage 7 Final Audit have been fixed, tested, and verified. The named remote frontend branches (`origin/frontend-yuvashri` and `origin/integration-yuvashri`) were fetched read-only and inspected, producing a complete field-by-field compatibility matrix in [SMART_COMBO_API_CONTRACT.md](SMART_COMBO_API_CONTRACT.md#7-frontend-compatibility-matrix-originintegration-yuvashri-vs-backend-v070).
 
 - **Full regression suite:** **`252 passed, 1 warning`** in `44.81s` (`231` original + `15` Smart Combo + `6` Stage 7G regression tests).
 - **Targeted Smart Combo & Stage 7G suite:** **`21 passed, 1 warning`** in `25.01s`.
@@ -22,22 +22,22 @@ All Stage 7G release-blocking, high-priority, medium-priority, and safe low-prio
 ## 2. Stage 7G Fixes Applied
 
 ### High Priority
-1. **Invalid `expires_at` validation (`POST /api/combos`):** Added strict ISO-8601 date-time validator (`_parse_iso_timestamp_to_utc_z`) in [schemas/combos.py](file:///D:/BiteSync/backend/app/schemas/combos.py) plus defense-in-depth `try/except ValueError` in [combo_service.py](file:///D:/BiteSync/backend/app/services/combo_service.py). Invalid strings, empty/whitespace values, invalid calendar dates, date-only strings, and past timestamps all return `422 VALIDATION_ERROR`; aware offsets normalize to UTC `Z`; naive values are treated consistently as UTC `Z`.
-2. **Typed Pydantic `response_model`s on all 27 new routes:** Added strict `extra="forbid"` response DTOs across [combos.py](file:///D:/BiteSync/backend/app/api/routes/combos.py), [analytics.py](file:///D:/BiteSync/backend/app/api/routes/analytics.py), and [swiggy.py](file:///D:/BiteSync/backend/app/api/routes/swiggy.py). All JSON field names, integer-paise fields, nullability, and status codes preserved; zero legacy v0.6.0 response contracts modified.
-3. **Explicit post-combo billing contract warning:** Added dedicated warning section and frontend workflow in [SMART_COMBO_API_CONTRACT.md](file:///D:/BiteSync/docs/SMART_COMBO_API_CONTRACT.md) clearly distinguishing pre-combo (`/split`, `/savings`, `/finalize.split`) from authoritative post-combo (`/combo-savings`) totals, backed by regression test assertions.
+1. **Invalid `expires_at` validation (`POST /api/combos`):** Added strict ISO-8601 date-time validator (`_parse_iso_timestamp_to_utc_z`) in [schemas/combos.py](../backend/app/schemas/combos.py) plus defense-in-depth `try/except ValueError` in [combo_service.py](../backend/app/services/combo_service.py). Invalid strings, empty/whitespace values, invalid calendar dates, date-only strings, and past timestamps all return `422 VALIDATION_ERROR`; aware offsets normalize to UTC `Z`; naive values are treated consistently as UTC `Z`.
+2. **Typed Pydantic `response_model`s on all 27 new routes:** Added strict `extra="forbid"` response DTOs across [combos.py](../backend/app/api/routes/combos.py), [analytics.py](../backend/app/api/routes/analytics.py), and [swiggy.py](../backend/app/api/routes/swiggy.py). All JSON field names, integer-paise fields, nullability, and status codes preserved; zero legacy v0.6.0 response contracts modified.
+3. **Explicit post-combo billing contract warning:** Added dedicated warning section and frontend workflow in [SMART_COMBO_API_CONTRACT.md](SMART_COMBO_API_CONTRACT.md) clearly distinguishing pre-combo (`/split`, `/savings`, `/finalize.split`) from authoritative post-combo (`/combo-savings`) totals, backed by regression test assertions.
 
 ### Medium Priority
-1. **Expired combo analytics:** [analytics_service.py](file:///D:/BiteSync/backend/app/services/analytics_service.py) now calculates effective status from `expires_at` in UTC for both `get_overview()` and `get_restaurants()` without mutating historical DB rows (`ACTIVE` past expiry → `expired_combos`; `PAUSED` future → `paused_combos`; `REJECTED` stays `rejected_combos`).
-2. **Per-demo-session rate limiting:** Updated `require_demo_or_partner()` in [deps.py](file:///D:/BiteSync/backend/app/api/deps.py) to return `(role, actor_key)` where `actor_key` is the demo session's SHA-256 `token_hash` (never raw tokens). Applied across `combos.py` and `swiggy.py` so one student cannot exhaust another's quota.
-3. **Stale applied-combo pricing protection:** [combo_service.py](file:///D:/BiteSync/backend/app/services/combo_service.py) now blocks `PATCH /api/combos/{combo_id}/price` with `409 INVALID_STATE_TRANSITION` while the combo is applied to any `OPEN` group, and `apply_combo_to_group()` persists exact capped `eligible_food_paise`, `eligible_food_paise - applied_discount_paise`, and `applied_discount_paise` in `group_applied_combos` so applied and finalized snapshots agree.
+1. **Expired combo analytics:** [analytics_service.py](../backend/app/services/analytics_service.py) now calculates effective status from `expires_at` in UTC for both `get_overview()` and `get_restaurants()` without mutating historical DB rows (`ACTIVE` past expiry → `expired_combos`; `PAUSED` future → `paused_combos`; `REJECTED` stays `rejected_combos`).
+2. **Per-demo-session rate limiting:** Updated `require_demo_or_partner()` in [deps.py](../backend/app/api/deps.py) to return `(role, actor_key)` where `actor_key` is the demo session's SHA-256 `token_hash` (never raw tokens). Applied across `combos.py` and `swiggy.py` so one student cannot exhaust another's quota.
+3. **Stale applied-combo pricing protection:** [combo_service.py](../backend/app/services/combo_service.py) now blocks `PATCH /api/combos/{combo_id}/price` with `409 INVALID_STATE_TRANSITION` while the combo is applied to any `OPEN` group, and `apply_combo_to_group()` persists exact capped `eligible_food_paise`, `eligible_food_paise - applied_discount_paise`, and `applied_discount_paise` in `group_applied_combos` so applied and finalized snapshots agree.
 4. **Simulated completion idempotency & discounted total:** `record_simulated_completion()` returns the exact same 6-field `SimulatedCompletionResponse` on both first (`201`) and repeat (`200`) calls without duplicating baskets, and stores `group_combo_snapshots.final_food_subtotal_paise` when a combo snapshot exists (`49883` paise avg basket value in demo run vs pre-combo `49886` paise).
 
 ### Low Priority Cleanups
-- Restricted `BITESYNC_SWIGGY_MCP_URL` port to `None` or `443` (and caught malformed ports) in [config.py](file:///D:/BiteSync/backend/app/core/config.py); reordered `import math` to top.
-- Rejected duplicate `X-Partner-Key` headers with `401 UNAUTHORIZED` in [deps.py](file:///D:/BiteSync/backend/app/api/deps.py).
-- Revalidated `menu_items.is_available == 1` inside `activate_combo()` (`409 COMBO_NOT_APPLICABLE` if unavailable) in [combo_service.py](file:///D:/BiteSync/backend/app/services/combo_service.py).
-- Added floating-point epsilon guard on `effective_min_support` with exact post-filtering in [combo_ml_service.py](file:///D:/BiteSync/backend/app/services/combo_ml_service.py).
-- Removed unused `ReadOnlySwiggyMCPClient` import in [adapter.py](file:///D:/BiteSync/backend/app/swiggy/adapter.py).
+- Restricted `BITESYNC_SWIGGY_MCP_URL` port to `None` or `443` (and caught malformed ports) in [config.py](../backend/app/core/config.py); reordered `import math` to top.
+- Rejected duplicate `X-Partner-Key` headers with `401 UNAUTHORIZED` in [deps.py](../backend/app/api/deps.py).
+- Revalidated `menu_items.is_available == 1` inside `activate_combo()` (`409 COMBO_NOT_APPLICABLE` if unavailable) in [combo_service.py](../backend/app/services/combo_service.py).
+- Added floating-point epsilon guard on `effective_min_support` with exact post-filtering in [combo_ml_service.py](../backend/app/services/combo_ml_service.py).
+- Removed unused `ReadOnlySwiggyMCPClient` import in [adapter.py](../backend/app/swiggy/adapter.py).
 
 ---
 
@@ -64,7 +64,7 @@ All Stage 7G release-blocking, high-priority, medium-priority, and safe low-prio
 Read-only inspection of `origin/integration-yuvashri:frontend/SMART_COMBO_API_REQUIREMENTS.md` and `SMART_COMBO_PROGRESS_REPORT.md` confirmed:
 - The frontend currently runs its Smart Combo UI against a **local browser mock (`src/combos/service.js`)** — **no existing frontend HTTP requests are broken**.
 - Core domain invariants (integer paise, UTC timestamps, error envelope, organic distinct-item analysis, single active pack, largest-remainder discount allocation, no auto-apply) **align**.
-- Proposed HTTP contract shapes differ in several areas (optimistic `version`/`expected_version`/`cart_version` tokens, `parts` vs `items`, lowercase vs uppercase statuses, `combo-quotes` vs `combo-suggestions`, single `/api/combos/analytics` vs 4 `/api/analytics/*` routes, per-restaurant scoped partner auth vs single env `X-Partner-Key`, extending `GroupSplitResponse` vs `/combo-savings`, and separate seeded demo catalogs). Full matrix documented in [SMART_COMBO_API_CONTRACT.md](file:///D:/BiteSync/docs/SMART_COMBO_API_CONTRACT.md).
+- Proposed HTTP contract shapes differ in several areas (optimistic `version`/`expected_version`/`cart_version` tokens, `parts` vs `items`, lowercase vs uppercase statuses, `combo-quotes` vs `combo-suggestions`, single `/api/combos/analytics` vs 4 `/api/analytics/*` routes, per-restaurant scoped partner auth vs single env `X-Partner-Key`, extending `GroupSplitResponse` vs `/combo-savings`, and separate seeded demo catalogs). Full matrix documented in [SMART_COMBO_API_CONTRACT.md](SMART_COMBO_API_CONTRACT.md).
 
 ---
 

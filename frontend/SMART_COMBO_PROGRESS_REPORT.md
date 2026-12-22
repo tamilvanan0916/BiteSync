@@ -1,6 +1,6 @@
 ﻿# Smart Combo Intelligence — frontend progress
 
-TEAM SPARKS · Yuvashri N · 22 December 2026  
+TEAM SPARKS · Yuvashri N · 22 December 2026<br>
 Branch integration-yuvashri, starting commit 8bab4ef. Local working changes only.
 
 ## Delivered

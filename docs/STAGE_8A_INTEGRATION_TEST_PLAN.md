@@ -1,7 +1,7 @@
 # BiteSync Stage 8A — End-to-End Integration Test Plan (v0.7.0)
 
-**Target Backend:** `http://127.0.0.1:8000` (API `v0.7.0`)  
-**Target Frontend:** `http://127.0.0.1:5173` (`VITE_USE_MOCK=false`)  
+**Target Backend:** `http://127.0.0.1:8000` (API `v0.7.0`)<br>
+**Target Frontend:** `http://127.0.0.1:5173` (`VITE_USE_MOCK=false`)<br>
 **Database Safety:** Always run automated or manual integration tests against a **fresh isolated database outside `backend/data/`**. **Never** modify or touch the 4 protected `.db` artefacts under `backend\%SystemDrive%\ProgramData\Microsoft\Windows\Caches\`.
 
 ---
