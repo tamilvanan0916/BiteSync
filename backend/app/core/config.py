@@ -52,6 +52,8 @@ DEFAULT_RATE_LIMIT_HEALTH_PER_MIN = 60
 DEFAULT_RATE_LIMIT_DEMO_SESSION_PER_MIN = 10
 DEFAULT_SWIGGY_MCP_ENABLED = False
 DEFAULT_SWIGGY_MCP_TIMEOUT_SECONDS = 8.0
+DEFAULT_ALLOW_PUBLIC_DEPLOY = False
+PUBLIC_BIND_HOST = "0.0.0.0"
 MIN_PARTNER_API_KEY_LENGTH = 16
 
 ENV_FILE_REJECTED_MESSAGE = (
@@ -60,6 +62,16 @@ ENV_FILE_REJECTED_MESSAGE = (
 )
 FRONTEND_ORIGIN_REJECTED_MESSAGE = (
     "BITESYNC_FRONTEND_ORIGIN must be http://127.0.0.1:<1024-65535>."
+)
+PUBLIC_FRONTEND_ORIGIN_REJECTED_MESSAGE = (
+    "BITESYNC_FRONTEND_ORIGIN must be http://127.0.0.1:<1024-65535> or an "
+    "exact https://<hostname> origin (no wildcard, path, or trailing slash)."
+)
+PUBLIC_HOST_REJECTED_MESSAGE = (
+    "BITESYNC_HOST must be 127.0.0.1 or 0.0.0.0 when BITESYNC_ALLOW_PUBLIC_DEPLOY=true."
+)
+ALLOW_PUBLIC_DEPLOY_REJECTED_MESSAGE = (
+    "BITESYNC_ALLOW_PUBLIC_DEPLOY must be a boolean (true/false/1/0)."
 )
 DATABASE_PATH_REJECTED_MESSAGE = (
     "BITESYNC_DATABASE_PATH must be an absolute file path or a relative file "
@@ -99,11 +111,16 @@ SWIGGY_TIMEOUT_REJECTED_MESSAGE = (
 EnvSource = Literal["default_env", "custom_env", "disabled", "absent"]
 
 _FRONTEND_ORIGIN_PATTERN = re.compile(r"^http://127\.0\.0\.1:(0|[1-9][0-9]{0,4})$")
+_PUBLIC_HOSTNAME_PATTERN = re.compile(
+    r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$"
+)
 _STRICT_UINT_PATTERN = re.compile(r"0|[1-9][0-9]*")
 
 _FIELD_DEFAULT_MESSAGES: dict[str, str] = {
     "BITESYNC_HOST": HOST_REJECTED_MESSAGE,
     "BITESYNC_PORT": PORT_REJECTED_MESSAGE,
+    "allow_public_deploy": ALLOW_PUBLIC_DEPLOY_REJECTED_MESSAGE,
+    "BITESYNC_ALLOW_PUBLIC_DEPLOY": ALLOW_PUBLIC_DEPLOY_REJECTED_MESSAGE,
     "BITESYNC_FRONTEND_ORIGIN": FRONTEND_ORIGIN_REJECTED_MESSAGE,
     "BITESYNC_DATABASE_PATH": DATABASE_PATH_REJECTED_MESSAGE,
     "BITESYNC_SWIGGY_TOKEN_DIR": TOKEN_DIR_REJECTED_MESSAGE,
@@ -155,6 +172,51 @@ def validate_frontend_origin(value: object) -> str:
     if not MIN_PORT <= port <= MAX_PORT:
         raise ValueError(FRONTEND_ORIGIN_REJECTED_MESSAGE)
     return value
+
+
+def validate_public_frontend_origin(value: object) -> str:
+    """Accept exact local loopback origin or exact lowercase https://<host> origin."""
+    try:
+        return validate_frontend_origin(value)
+    except ValueError:
+        pass
+    if type(value) is not str or not value or value != value.strip() or "\x00" in value:
+        raise ValueError(PUBLIC_FRONTEND_ORIGIN_REJECTED_MESSAGE)
+    if "*" in value or value.endswith("/"):
+        raise ValueError(PUBLIC_FRONTEND_ORIGIN_REJECTED_MESSAGE)
+    parts = urlsplit(value)
+    try:
+        port = parts.port
+    except ValueError:
+        raise ValueError(PUBLIC_FRONTEND_ORIGIN_REJECTED_MESSAGE) from None
+    hostname = parts.hostname or ""
+    if (
+        parts.scheme != "https"
+        or parts.path
+        or parts.query
+        or parts.fragment
+        or parts.username
+        or parts.password
+        or not _PUBLIC_HOSTNAME_PATTERN.fullmatch(hostname)
+        or (port is not None and port != 443 and not MIN_PORT <= port <= MAX_PORT)
+    ):
+        raise ValueError(PUBLIC_FRONTEND_ORIGIN_REJECTED_MESSAGE)
+    expected = f"https://{hostname}" + (f":{port}" if port is not None else "")
+    if value != expected:
+        raise ValueError(PUBLIC_FRONTEND_ORIGIN_REJECTED_MESSAGE)
+    return value
+
+
+def _parse_strict_bool(value: object, *, message: str) -> bool:
+    if type(value) is bool:
+        return value
+    if type(value) is str:
+        norm = value.strip().lower()
+        if norm in ("true", "1", "yes"):
+            return True
+        if norm in ("false", "0", "no", ""):
+            return False
+    raise ValueError(message)
 
 
 def validate_database_path(value: object, *, backend_dir: Path = BACKEND_DIR) -> Path:
@@ -272,6 +334,10 @@ class _RawSettings(BaseSettings):
         frozen=True,
     )
 
+    allow_public_deploy: bool = Field(
+        default=DEFAULT_ALLOW_PUBLIC_DEPLOY,
+        validation_alias="BITESYNC_ALLOW_PUBLIC_DEPLOY",
+    )
     host: str = Field(default=LOOPBACK_HOST, validation_alias="BITESYNC_HOST")
     port: int = Field(default=DEFAULT_PORT, validation_alias="BITESYNC_PORT")
     frontend_origin: str = Field(
@@ -351,10 +417,17 @@ class _RawSettings(BaseSettings):
         del settings_cls, init_settings, file_secret_settings
         return (env_settings, dotenv_settings)
 
+    @field_validator("allow_public_deploy", mode="before")
+    @classmethod
+    def _check_allow_public_deploy(cls, value: Any) -> bool:
+        return _parse_strict_bool(value, message=ALLOW_PUBLIC_DEPLOY_REJECTED_MESSAGE)
+
     @field_validator("host", mode="before")
     @classmethod
     def _check_host(cls, value: Any) -> str:
-        return validate_host(value)
+        if type(value) is not str:
+            raise ValueError(HOST_REJECTED_MESSAGE)
+        return value
 
     @field_validator("port", mode="before")
     @classmethod
@@ -368,7 +441,9 @@ class _RawSettings(BaseSettings):
     @field_validator("frontend_origin", mode="before")
     @classmethod
     def _check_frontend_origin(cls, value: Any) -> str:
-        return validate_frontend_origin(value)
+        if type(value) is not str:
+            raise ValueError(FRONTEND_ORIGIN_REJECTED_MESSAGE)
+        return value
 
     @field_validator("max_group_size", mode="before")
     @classmethod
@@ -442,15 +517,7 @@ class _RawSettings(BaseSettings):
     @field_validator("swiggy_mcp_enabled", mode="before")
     @classmethod
     def _check_swiggy_mcp_enabled(cls, value: Any) -> bool:
-        if type(value) is bool:
-            return value
-        if type(value) is str:
-            norm = value.strip().lower()
-            if norm in ("true", "1", "yes"):
-                return True
-            if norm in ("false", "0", "no", ""):
-                return False
-        raise ValueError(SWIGGY_MCP_ENABLED_REJECTED_MESSAGE)
+        return _parse_strict_bool(value, message=SWIGGY_MCP_ENABLED_REJECTED_MESSAGE)
 
     @field_validator("swiggy_mcp_url", mode="before")
     @classmethod
@@ -538,6 +605,7 @@ class Settings:
     swiggy_campus_lat: float | None = None
     swiggy_campus_lng: float | None = None
     swiggy_mcp_timeout_seconds: float = DEFAULT_SWIGGY_MCP_TIMEOUT_SECONDS
+    allow_public_deploy: bool = DEFAULT_ALLOW_PUBLIC_DEPLOY
 
     def safe_summary(self) -> dict[str, object]:
         """Return non-secret configuration fields without paths or env values."""
@@ -586,6 +654,7 @@ def load_settings(
         raw = _RawSettings(_env_file=env_file)
     except ValidationError as exc:
         issues: list[tuple[str, str]] = []
+        seen_fields: set[str] = set()
         for err in exc.errors(include_input=False, include_url=False):
             loc = err.get("loc", ())
             field_name = str(loc[0]) if loc else "configuration"
@@ -594,9 +663,51 @@ def load_settings(
                 "Invalid configuration value.",
             )
             issues.append((field_name, fixed_message))
+            seen_fields.add(field_name)
+
+        allow_raw = os.environ.get("BITESYNC_ALLOW_PUBLIC_DEPLOY", "")
+        try:
+            public_mode = _parse_strict_bool(
+                allow_raw, message=ALLOW_PUBLIC_DEPLOY_REJECTED_MESSAGE
+            )
+        except ValueError:
+            public_mode = False
+        if not public_mode:
+            if "host" not in seen_fields and "BITESYNC_HOST" in os.environ:
+                try:
+                    validate_host(os.environ["BITESYNC_HOST"])
+                except ValueError:
+                    issues.insert(0, ("BITESYNC_HOST", HOST_REJECTED_MESSAGE))
+            if (
+                "frontend_origin" not in seen_fields
+                and "BITESYNC_FRONTEND_ORIGIN" in os.environ
+            ):
+                try:
+                    validate_frontend_origin(os.environ["BITESYNC_FRONTEND_ORIGIN"])
+                except ValueError:
+                    issues.append(("BITESYNC_FRONTEND_ORIGIN", FRONTEND_ORIGIN_REJECTED_MESSAGE))
         raise ConfigError(issues) from None
 
     path_issues: list[tuple[str, str]] = []
+    if raw.allow_public_deploy:
+        if raw.host not in (LOOPBACK_HOST, PUBLIC_BIND_HOST):
+            path_issues.append(("BITESYNC_HOST", PUBLIC_HOST_REJECTED_MESSAGE))
+        try:
+            validate_public_frontend_origin(raw.frontend_origin)
+        except ValueError:
+            path_issues.append(
+                ("BITESYNC_FRONTEND_ORIGIN", PUBLIC_FRONTEND_ORIGIN_REJECTED_MESSAGE)
+            )
+    else:
+        try:
+            validate_host(raw.host)
+        except ValueError:
+            path_issues.append(("BITESYNC_HOST", HOST_REJECTED_MESSAGE))
+        try:
+            validate_frontend_origin(raw.frontend_origin)
+        except ValueError:
+            path_issues.append(("BITESYNC_FRONTEND_ORIGIN", FRONTEND_ORIGIN_REJECTED_MESSAGE))
+
     database_path: Path | None = None
     swiggy_token_dir: Path | None = None
 
@@ -642,4 +753,5 @@ def load_settings(
         swiggy_campus_lat=raw.swiggy_campus_lat,
         swiggy_campus_lng=raw.swiggy_campus_lng,
         swiggy_mcp_timeout_seconds=raw.swiggy_mcp_timeout_seconds,
+        allow_public_deploy=raw.allow_public_deploy,
     )
