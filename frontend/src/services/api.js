@@ -1,7 +1,9 @@
 import axios from 'axios';
 
-const rawBaseUrl = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000';
-// Enforce 127.0.0.1 instead of localhost per BiteSync backend rules
+const rawBaseUrl = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000')
+  .trim()
+  .replace(/\/+$/, '');
+// Enforce 127.0.0.1 instead of localhost per BiteSync local backend rules
 export const API_BASE_URL = rawBaseUrl.replace('://localhost', '://127.0.0.1');
 
 export const IS_MOCK_MODE = String(import.meta.env.VITE_USE_MOCK ?? 'true').toLowerCase() === 'true';
