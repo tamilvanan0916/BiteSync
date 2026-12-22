@@ -13,6 +13,21 @@ BiteSync is a campus-focused collaborative food discovery and group-order coordi
 
 ---
 
+## Live Demo & Deployment
+
+| Component | Platform (₹0/month) | Live URL | Notes |
+|---|---|---|---|
+| **Frontend** | Vercel Hobby | https://bitesync-beta.vercel.app | React/Vite SPA with deep-link rewrite (`frontend/vercel.json`). |
+| **Backend API** | Render Free Web Service | https://bitesync-backend.onrender.com | FastAPI `v0.7.0`, single worker (`workers=1`), ephemeral `/tmp/bitesync.db`. |
+| **Health Check** | Render Free Web Service | https://bitesync-backend.onrender.com/api/health | Verified `status: "ok"`, `db_ready: true`, `swiggy_connected: false`, `pooled_ordering_available: false`. |
+| **OpenAPI Docs** | Render Free Web Service | https://bitesync-backend.onrender.com/docs | Interactive API documentation (`openapi_enabled: true`). |
+
+> **Important Live Demo Notes:**
+> - The restaurant catalog is **simulated** (`SIMULATED_CATALOG`), and **live Swiggy MCP integration is NOT connected** (`swiggy_connected: false`, `backend_connected: false`, coupons `UNAVAILABLE`). No real orders, payments, or live delivery tracking are performed.
+> - Render Free spins down after inactivity (~30–60s cold start on the first request after idle), and its ephemeral `/tmp/bitesync.db` filesystem resets runtime groups and manually seeded synthetic baskets on restarts/redeploys (`app.cli --seed` restores the simulated catalog on boot).
+
+---
+
 ## Team SPARKS
 
 | Member | Role | Primary Contributions |
@@ -243,7 +258,7 @@ python -c "from app.core.config import load_settings; from app.db.combo_models i
 
 **Stage 8C: READY FOR SUBMISSION**
 
-**Live Deployment: Pending**
+**Live Deployment: Live (Vercel Hobby + Render Free)**
 
 **Live Swiggy MCP: Pending Authorization**
 
