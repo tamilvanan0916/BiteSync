@@ -1,21 +1,39 @@
 <div align="center">
 
 # BiteSync
+
 **Order Together. Save Together.**
 
 ![Team SPARKS](https://img.shields.io/badge/Team-SPARKS-633BBC)
 ![API](https://img.shields.io/badge/API-v0.7.0-00796B)
-![Campus demo](https://img.shields.io/badge/Campus_demo-Simulated_catalog-D97706)
+![Backend Tests](https://img.shields.io/badge/backend%20tests-259%20passed-16a34a)
+![Frontend Tests](https://img.shields.io/badge/frontend%20tests-43%20passed-16a34a)
+![Campus Demo](https://img.shields.io/badge/campus%20demo-simulated%20catalog-D97706)
 
-**[▶ Watch the BiteSync demo on YouTube](https://youtu.be/fLapM0RF9EU)**
+**[Watch the 4-minute demo](https://youtu.be/fLapM0RF9EU)** · **[Try BiteSync](https://bitesync-beta.vercel.app)**
 
-[How it works](#how-it-works) · [Architecture](#architecture) · [Run locally](#run-locally) · [Verification](#verification) · [Team](#team)
+[Live demo notes](#live-demo--deployment) · [Why we built it](#why-we-built-it) · [How it works](#how-it-works) · [Architecture](#architecture) · [Features](#key-features) · [Run locally](#run-locally) · [Deployment](#free-deployment-guide) · [Verification](#verification) · [Team](#team)
 
 </div>
 
 Two students want lunch from the same restaurant. One starts a group, the other joins with an eight-character code, and each adds their own food. Before anyone commits, **BiteSync shows each person what they owe and how much sharing the order could save them.**
 
-> **Hackathon prototype** · The campus catalog, delivery fees and order completion are simulated. BiteSync never places a real order or collects payment.
+> **Hackathon Prototype** · BiteSync is a campus-focused collaborative food discovery and group-order coordination prototype. The campus catalog (`SIMULATED_CATALOG`), delivery fees, Smart Combo baskets, and order completion are simulated. BiteSync never places a real order, collects payment, or provides live delivery tracking.
+
+---
+
+## Live Demo & Deployment
+
+| Component | Platform (₹0/month) | Live URL | Notes |
+|---|---|---|---|
+| **Frontend** | Vercel Hobby | https://bitesync-beta.vercel.app | React/Vite SPA with deep-link rewrite (`frontend/vercel.json`), verified HTTP `200`. |
+| **Backend API** | Render Free Web Service | https://bitesync-backend.onrender.com | FastAPI `v0.7.0`, single worker (`workers=1`), ephemeral `/tmp/bitesync.db`. |
+| **Health Check** | Render Free Web Service | https://bitesync-backend.onrender.com/api/health | Verified HTTP `200` (`status: "ok"`, `db_ready: true`, `swiggy_connected: false`, `pooled_ordering_available: false`). |
+| **OpenAPI Docs** | Render Free Web Service | https://bitesync-backend.onrender.com/docs | Interactive API documentation (`openapi_enabled: true`). |
+
+> **Live Demo Notes:**
+> - **Simulated data only:** The catalog is `SIMULATED_CATALOG`, and **live Swiggy MCP integration is NOT connected** (`swiggy_connected: false`, `backend_connected: false`, coupons `UNAVAILABLE`).
+> - **Cold starts** · The API may take a minute to wake up. If the UI is offline, open the health link above, wait for `db_ready` and refresh. Demo groups and offers can disappear when the temporary database resets.
 
 ## Why we built it
 
@@ -27,53 +45,110 @@ Suppose both students would pay ₹30 for separate deliveries. Sharing one ₹30
 
 | Member | Food | Solo estimate | Shared fee | Group total | Estimated saving |
 |:--|--:|--:|--:|--:|--:|
-| Asha | ₹120 | ₹150 | ₹15 | ₹135 | ₹15 |
-| Ravi | ₹80 | ₹110 | ₹15 | ₹95 | ₹15 |
+| Asha | ₹120 | ₹150 | ₹18 | ₹138 | ₹12 |
+| Ravi | ₹80 | ₹110 | ₹12 | ₹92 | ₹18 |
 | **Together** | **₹200** | **₹260** | **₹30** | **₹230** | **₹30** |
 
-These are illustrative fees. The API calculates in integer paise and assigns leftover paise deterministically. If an estimate is negative, the UI shows it.
+The ₹30 delivery estimate is divided in proportion to each food subtotal. The fees are illustrative. The API calculates in integer paise and assigns leftover paise deterministically using largest-remainder allocation with earliest `join_order` tie-breaking. If an estimated saving is negative, the UI displays it verbatim instead of clamping it to zero.
+
+---
 
 ## How it works
 
-1. **Start a group.** Pick a campus restaurant and share the join code. Each participant gets a separate member session.
-2. **Build the cart.** The server records who added each item and saves its price. Members can remove their own items.
-3. **Find a deal.** FP-Growth finds items that frequently appear together in synthetic baskets. A restaurant partner reviews a suggestion, sets the price and activates the offer. Students can apply an eligible combo to a matching cart.
-4. **Check the split.** Checkout shows the original split and the server's discounted totals. A partner cannot change a combo price while an open group is using it.
-5. **Finalize.** The owner closes the group. SQLite preserves the itemized bill and applied offer so later edits cannot change the receipt.
+1. **Start a group.** Pick a campus restaurant and share the eight-character join code. Each participant receives a separate anonymous member session (`X-Member-Token`).
+2. **Build the cart.** The server records who added each item and saves its price snapshot. Members can remove only their own items.
+3. **Find a deal.** FP-Growth finds items that frequently appear together in synthetic baskets. A restaurant partner reviews a suggestion, sets the price, and activates the offer. Students can apply an eligible combo to a matching cart.
+4. **Check the split.** Checkout reads the pre-combo base bill from `/split` and the authoritative discounted bill from `/combo-savings`. A partner cannot change a combo price while an open group is using it (`409 INVALID_STATE_TRANSITION`).
+5. **Finalize.** The owner closes the group (`OPEN → CLOSED`). SQLite preserves the immutable itemized bill and applied offer snapshot so later edits cannot change the receipt.
+
+---
 
 ## Architecture
 
 ![Student and partner portals connect to FastAPI for catalog browsing, shared carts, combo approval and billing. SQLite stores the results.](docs/architecture.svg)
 
-The React adapter translates API fields for both portals. Checkout reads the base bill from `/split` and the discounted bill from `/combo-savings` under `/api/groups/{id}`. FastAPI owns both calculations. The local demo runs one worker because rate limits and some session state live in memory.
+*Static architecture diagram (preserved from `main`): catalog browsing also uses short-lived anonymous demo sessions (`X-Demo-Token`), while group endpoints require `X-Member-Token` and partner routes require an isolated `X-Partner-Key`. Swiggy MCP stays read-only and disconnected (dashed arrow).*
+
+| Layer | Verified Technologies | Responsibilities |
+|---|---|---|
+| **Frontend** | React (`^18.3.1`), Vite (`^6.0.6`), JavaScript, Axios (`^1.7.9`), React Router DOM (`^7.1.1`), Recharts (`^2.15.0`), Lucide React (`^0.468.0`), Tailwind CSS (`^3.4.17`), Vitest (`^2.1.8`) | Student discovery, group cart & checkout UI, Partner Smart Combo dashboard, API adapter (`src/combos/apiAdapter.js`), live/mock mode switching (`VITE_USE_MOCK`), `Asia/Kolkata` operating-hours helper. |
+| **Backend** | Python `3.12` (`3.12.10` pinned), FastAPI (`0.141.1`), Uvicorn (`0.53.0`), Pydantic (`2.13.5`), `pydantic-settings` (`2.15.0`), SQLAlchemy (`2.0.44`), SQLite, `mlxtend` (`0.25.0`), HTTPX (`0.28.1`), `python-dotenv` (`1.0.1`), `pytest` (`9.2.0`), `mcp` (`1.30.0`) | Strict typed REST API (`v0.7.0`, `41/41` typed OpenAPI operations), WAL/`BEGIN IMMEDIATE` SQLite persistence (`8` core domain tables + `schema_meta` + `9` additive Smart Combo tables), pure integer-paise split engine, FP-Growth combo mining, auth/rate limiting, `16 KiB` JSON body limit, `X-Content-Type-Options: nosniff`, and read-only Swiggy MCP adapter. |
+
+### Frontend ↔ Backend Integration
+
+- **Adapter & Billing Separation:** The React adapter (`frontend/src/combos/apiAdapter.js`) translates backend DTO fields (`items`, `original_price_paise`, `combo_price_paise`, `savings_paise`, `recommended_group_size`, `meal_period`, and uppercase statuses) for both portals and preserves both `menu_item_id` and `swiggy_item_id`. Checkout reads `/split` for the base bill and `/combo-savings` under `/api/groups/{id}` for authoritative post-combo totals — FastAPI owns both calculations with zero client-side discount math.
+- **Auth Headers:**
+  - `X-Demo-Token`: issued by `POST /api/demo-session` for catalog reads and `ACTIVE` combo browsing.
+  - `X-Member-Token`: issued by `POST /api/groups` and `POST /api/groups/join` for group-scoped cart, combo, split, finalization, and completion endpoints.
+  - `X-Partner-Key`: sent separately by the Partner dashboard only (entered at runtime, never embedded in frontend source code) for FP-Growth analysis, combo management, and analytics routes.
+- **Single-Worker Runtime:** Demo sessions and rate limits live in process memory (`workers=1`).
+- **CORS & Host Rules:** Local development enforces exact `127.0.0.1` loopback (`http://127.0.0.1:8000` ↔ `http://127.0.0.1:5173`, `allow_credentials=False`, never `localhost`). Public hosting uses opt-in `BITESYNC_ALLOW_PUBLIC_DEPLOY=true` (default `false`) to allow `0.0.0.0` bind and an exact `https://<hostname>` origin.
+
+---
+
+## Key Features
+
+The combined application supports the following workflows.
+
+1. **Restaurant and menu discovery (simulated campus catalog)** — Campus listing, restaurant search, and paginated/veg-only menu APIs backed by `SIMULATED_CATALOG`, plus dish search, category filter chips, matched local food photos / SVG fallbacks, and illustrative `Asia/Kolkata` operating hours (including midnight-crossing windows).
+2. **Anonymous group creation** — Students create `OPEN` groups without accounts, receiving a one-time 256-bit CSPRNG `X-Member-Token` (stored as a SHA-256 digest in SQLite).
+3. **Eight-character group joining codes** — CSPRNG join codes shared outside the app, protected by hashed per-code failure rate limiting; only group owners can view the join code.
+4. **Shared group cart coordination** — Server-priced item additions (quantities `1–50`, merging duplicates per member atomically up to `50` while preserving price snapshots) and item-owner-only removal.
+5. **Integer-paise bill splitting** — Exact integer-paise largest-remainder delivery-fee allocation with earliest `join_order` tie-breaking.
+6. **Smart Combo recommendations using FP-Growth** — Frequent itemset mining and association-rule generation via `mlxtend` FP-Growth over synthetic order baskets, with restaurant-scoped recommendations and cart matching.
+7. **Combo price-lock protection** — Blocks partner price edits (`PATCH /api/combos/{combo_id}/price` → `409 INVALID_STATE_TRANSITION`) while a combo is applied to any `OPEN` group.
+8. **Partner authentication and combo approval workflow** — Isolated `X-Partner-Key` authentication protecting analysis, creation, pricing, naming, review submission, approval, rejection, activation, and pausing (`RECOMMENDED → PENDING_REVIEW → APPROVED → ACTIVE` / `PAUSED` / `REJECTED` / `EXPIRED`).
+9. **Group finalization and immutable bill snapshots** — Atomic owner-only transition (`OPEN → CLOSED`) persisting immutable `bill_splits`, `bill_split_lines`, and `group_combo_snapshots`, plus idempotent simulated completion recording.
+10. **Analytics endpoints** — Partner-authenticated `/api/analytics/{overview,restaurants,meal-periods,group-sizes}` with UTC expiry-aware status aggregation.
+11. **Read-only Swiggy MCP adapter with simulated fallback** — Strict `4`-tool read-only allowlist (`16` mutating/PII/payment/order/tracking tools blocked) with automatic fallback to `SIMULATED_CATALOG` / `UNAVAILABLE`.
+12. **Responsive Student and Partner interfaces** — Verified across `1280×800`, `430×932`, `390×844`, and `375×812` viewports with accessible `:focus-visible` outlines, single-row mobile nav, and standalone mock-mode fallback (`VITE_USE_MOCK=true`).
+
+---
 
 ## Run locally
 
-Use PowerShell, Python 3.12 or 3.13, Node.js 22+ and npm. If this checkout already contains both the integrated frontend and v0.7.0 backend, skip the clone step.
+Clone once. The React client lives in [frontend](frontend/), FastAPI and the Smart Combo engine in [backend](backend/), and the API contracts in [docs](docs/).
 
-**Starting from GitHub** · The default branch is an early skeleton. These commands use the integrated UI and check out the matching backend in a separate folder.
+Use PowerShell, Python 3.12 or 3.13, and Node.js 22 or 24. The commands use Python 3.12. Substitute `py -3.13` if needed.
 
 ```powershell
-git clone -b integration-yuvashri https://github.com/tamilvanan0916/BiteSync.git BiteSync
+git clone https://github.com/tamilvanan0916/BiteSync.git
 cd BiteSync
-git worktree add --detach ../BiteSync-api origin/feature/smart-combo-backend
 ```
 
-**Terminal 1** · From the BiteSync root, use `cd backend` for a combined checkout or the first line below for the two-folder setup.
+**Terminal 1 — API** · Start from the repository root.
 
 ```powershell
-cd ../BiteSync-api/backend
-py -3.13 -m venv .venv
+cd backend
+py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m app.cli --check-config
-.\.venv\Scripts\python.exe -m app.cli --seed
+.\.venv\Scripts\python.exe -m app.cli --seed-demo
 $env:BITESYNC_PARTNER_API_KEY = [guid]::NewGuid().ToString("N")
+Set-Clipboard $env:BITESYNC_PARTNER_API_KEY
 .\.venv\Scripts\python.exe -m app.server
 ```
 
-Use `py -3.12` if needed. Open [API docs](http://127.0.0.1:8000/docs). For the partner demo, copy the generated key before starting the server with `Set-Clipboard $env:BITESYNC_PARTNER_API_KEY` and paste it into the dashboard. Keep it out of frontend files.
+Open [API docs](http://127.0.0.1:8000/docs). Paste the copied partner key directly into the Partner dashboard (never store it in frontend files). `backend/run.py` is the Phase 3 bind-address validator only and does **not** start a server.
 
-**Terminal 2** · From the BiteSync root, connect the UI to the local API.
+Use `--seed` for the menu alone or `--seed-demo` to include synthetic purchase history. Neither command activates a deal automatically.
+
+Optional backend settings in `backend/.env`
+
+- `BITESYNC_ALLOW_PUBLIC_DEPLOY=false` *(default loopback-only; set `true` only on Render)*
+- `BITESYNC_HOST=127.0.0.1` · `BITESYNC_PORT=8000` (`1024–65535`) · `BITESYNC_FRONTEND_ORIGIN=http://127.0.0.1:5173`
+- `BITESYNC_DATABASE_PATH=./data/bitesync.db` · `BITESYNC_MAX_GROUP_SIZE=10`
+- `BITESYNC_SHARED_CHARGE_SIMULATED_PAISE=3000` · `BITESYNC_SOLO_FEE_ASSUMED_PAISE=3000`
+- `BITESYNC_SWIGGY_TOKEN_DIR=` *(must remain outside the repository if ever configured)*
+- `BITESYNC_ENV_FILE` *(process env only: unset loads `backend/.env`; empty string disables dotenv)*
+
+Optional isolated Smart Combo E2E demo (from `backend/`):
+
+```powershell
+.\.venv\Scripts\python.exe scripts\run_smart_combo_demo.py
+```
+
+**Terminal 2 — Frontend** (from `BiteSync` root):
 
 ```powershell
 cd frontend
@@ -83,29 +158,91 @@ $env:VITE_USE_MOCK = "false"
 npm run dev
 ```
 
-Open [BiteSync](http://127.0.0.1:5173). Use the numeric loopback address in both terminals. Set `VITE_USE_MOCK=true` for a standalone UI walkthrough.
+Open [BiteSync](http://127.0.0.1:5173). Use `127.0.0.1` (not `localhost`) in both terminals. Set `VITE_USE_MOCK=true` (or omit overrides) for standalone mock mode.
+
+---
+
+## Free Deployment Guide
+
+For a deployment from this combined checkout, use the settings below. Existing services configured on feature branches need their branch and startup settings updated separately.
+
+### Backend — Render Free Web Service
+- **Branch:** `main` · **Root Directory:** `backend` · **Blueprint:** `render.yaml` (`plan: free`, `numInstances: 1`)
+- **Build Command:** `pip install -r requirements.txt`
+- **Start Command:** `BITESYNC_PORT=$PORT python -m app.cli --seed-demo && BITESYNC_PORT=$PORT python -m app.server`
+- **Health Check:** `/api/health`
+- **Required Render environment variables (set secrets in dashboard, never commit):**
+  - `PYTHON_VERSION=3.12.10`
+  - `BITESYNC_ENV_FILE=` *(empty string to disable dotenv)*
+  - `BITESYNC_ALLOW_PUBLIC_DEPLOY=true` *(opt-in; default `false` preserves local `127.0.0.1`-only rules)*
+  - `BITESYNC_HOST=0.0.0.0`
+  - `BITESYNC_DATABASE_PATH=/tmp/bitesync.db`
+  - `BITESYNC_FRONTEND_ORIGIN=https://<your-vercel-app>.vercel.app` *(exact lowercase HTTPS origin, no trailing slash or wildcard)*
+  - `BITESYNC_PARTNER_API_KEY=<random-secret-16-plus-chars>`
+  - `BITESYNC_SWIGGY_MCP_ENABLED=false`
+
+### Frontend — Vercel Hobby
+- **Branch:** `main` · **Root Directory:** `frontend` · **Framework:** Vite
+- **Install Command:** `npm ci` · **Build Command:** `npm run build` · **Output:** `dist`
+- **SPA Routing:** `frontend/vercel.json` rewrites `/(.*)` → `/index.html` so deep links refresh cleanly.
+- **Required Vercel environment variables:**
+  - `VITE_API_BASE_URL=https://<your-render-service>.onrender.com` *(trailing slashes are trimmed safely)*
+  - `VITE_USE_MOCK=false` *(set `true` for standalone backend-free mock mode)*
+
+### What survives a restart
+
+The Render blueprint runs `python -m app.cli --seed-demo` before starting the API. This restores 1,600 synthetic baskets if the database is empty and skips existing basket IDs on subsequent starts. Run partner analysis and approve an offer to demonstrate matching.
+
+On ephemeral storage, a disk reset loses groups, finalized bills, analytics and manually approved offers. Synthetic baskets can be regenerated. Retaining user changes across disk resets requires durable storage.
 
 ## Verification
 
-| Check | Run from | Command | Team-reported results |
+| Check | Run from | Command | Verified Result |
 |---|---|---|---|
-| API and billing | backend | `.\.venv\Scripts\python.exe -m pytest -q` | 252 passed |
-| UI and integration | frontend | `npm test` | 43 passed |
-| Production bundle | frontend | `npm run build` | Passed |
+| **Backend (`pytest`)** | `backend/` | `.\.venv\Scripts\python.exe -m pytest -q` | **`259 passed`**, `1` pre-existing warning (`StarletteDeprecationWarning` from `fastapi.testclient` with `httpx`). |
+| **Frontend (`vitest run`)** | `frontend/` | `npm test` | **`43 passed`** across `7` test files (`33` existing + `5` Stage 8B integration + `5` `Asia/Kolkata` operating-hours tests). |
+| **Production build** | `frontend/` | `npm run build` | **Passed** (`2,086` modules transformed, exit code `0`). |
+| **Live two-user checkout** | Two browser profiles | Join, add items, review and finalize | Both saw ₹167.02 + ₹110.98 = ₹278 and a read-only bill after finalization. |
 
-**Demo checklist** · Create a group in one browser profile and join in another. Add different items, compare the displayed shares with the group total, then finalize as owner. Confirm the bill stays fixed. For Smart Combo, run partner analysis and activate an offer before testing a matching cart. Seeding the menu alone does not demonstrate approval.
+**Reproduce the demo** · Create a group, join with the eight-character code in a second browser profile and add different items. Compare both totals, finalize as the host and check that neither member can edit the bill. This is a functional test with simulated prices. Campus validation is a separate activity.
 
-[Deployment guide for Render and Vercel](https://github.com/tamilvanan0916/BiteSync/blob/776a27f/README.md#free-deployment-0month-render-free--vercel-hobby)
+## Swiggy MCP Integration Status
 
-**Scope** · Live deployment and Swiggy authorization remain pending. Coupon lookup is unavailable in simulated mode. The optional adapter is read-only. Payments, real fulfillment and live tracking are outside this demo.
+| Property | Current Value |
+|---|---|
+| **Live Swiggy MCP backend connection** | **NOT CONNECTED** |
+| **Active catalog** | **`SIMULATED_CATALOG`** |
+| **`backend_connected` / `swiggy_connected`** | **`false`** |
+| **`pooled_ordering_available`** | **`false`** |
+| **Live coupon availability** | **`UNAVAILABLE`** |
+| **OAuth 2.1 + PKCE authorization** | **Pending** |
+
+The backend includes an `mcp==1.30.0`-based read-only adapter and strict allowlist allowing only `search_restaurants`, `search_menu`, `get_restaurant_menu`, and `fetch_food_coupons` while permanently blocking `16` cart-mutation, address, payment, order-placement, personal-history, tracking, and error-reporting tools.
+
+Live authorization and connection are **not completed**: the backend cannot reuse an IDE or ChatGPT Swiggy MCP connection, no `BITESYNC_SWIGGY_*` tokens are configured, and interactive **OAuth 2.1 Authorization Code + PKCE (`S256`)** authorization on a dedicated Swiggy test account remains pending. BiteSync does **not** serve live Swiggy restaurant data, live prices, real coupon redemption, payments, or order placement.
+
+### Important Prototype Limitations
+
+- **Illustrative delivery fees and savings:** Default shared (`₹30` / `3000` paise) and solo (`₹30` / `3000` paise) fees are simulated/assumed — never Swiggy quotes.
+- **Simulated catalog & synthetic baskets:** Menus, prices, descriptions, campus locations, and `Asia/Kolkata` operating hours are illustrative demo data; Smart Combo FP-Growth runs use synthetic baskets (`1,600` baskets, `seed=42`).
+- **No real orders, payments, or live tracking:** Finalization and simulated completion record local SQLite snapshots only.
+- **Single-worker ephemeral cloud runtime:** In-memory demo sessions/rate limits and Render Free `/tmp/bitesync.db` reset on restarts.
+
+---
 
 ## Team
 
 | Team SPARKS | Contributions |
 |---|---|
-| [Yuvashri N](https://github.com/Yuvashri2516) | Designed and built the React ordering experience, shared cart, split and savings views. Connected group sessions and finalized bills to FastAPI and built the initial Smart Combo matching, partner approval and analytics flows. |
-| [Tamilvanan G](https://github.com/tamilvanan0916) | Built the FastAPI and SQLite backend, billing engine, FP-Growth service, partner controls and read-only catalog adapter. Completed the live Smart Combo UI integration, integration tests and readiness documentation. |
+| **[Yuvashri N](https://github.com/Yuvashri2516)** | Designed and built the React ordering experience, shared cart, split and savings views, responsive UI styling, and the static architecture diagram (`docs/architecture.svg`). Connected group sessions and finalized bills to FastAPI and built the initial Smart Combo matching, partner approval, and analytics flows (original UI preserved on `frontend-yuvashri`). |
+| **[Tamilvanan G](https://github.com/tamilvanan0916)** | Built the FastAPI `v0.7.0` and SQLite backend, integer-paise billing engine, FP-Growth service, partner controls, security hardening, and read-only Swiggy MCP adapter/allowlist. Completed the live Smart Combo UI integration, integration tests, enriched catalog/operating-hours UX, free-tier deploy config, and readiness documentation. |
 
-Both contributors worked on the handoff between the student and partner interfaces and the API.
+Both contributors collaborated on the handoff and integration between the student/partner interfaces and the FastAPI API (`Stages 8A–8C`).
 
-[Smart Combo API contract](https://github.com/tamilvanan0916/BiteSync/blob/feature/smart-combo-backend/docs/SMART_COMBO_API_CONTRACT.md) · [Integration report](https://github.com/tamilvanan0916/BiteSync/blob/integration-yuvashri/frontend/STAGE_8B_INTEGRATION_PROGRESS_REPORT.md) · [Readiness report](https://github.com/tamilvanan0916/BiteSync/blob/integration-yuvashri/frontend/STAGE_8C_FINAL_READINESS_REPORT.md)
+---
+
+## Privacy, Security, and Documentation
+
+- Never commit `.env`, `.env.local`, API keys, OAuth tokens, credentials, database files, or personal account data.
+- **Documentation** [`docs/decisions.md`](docs/decisions.md) · [`docs/api-contract.md`](docs/api-contract.md) · [`docs/architecture.svg`](docs/architecture.svg)
+- **Smart Combo & integration docs:** [Smart Combo API contract (v0.7.0)](docs/SMART_COMBO_API_CONTRACT.md) · [Stage 8A frontend handoff](docs/STAGE_8A_FRONTEND_HANDOFF.md) · [Stage 8B integration report](frontend/STAGE_8B_INTEGRATION_PROGRESS_REPORT.md) · [Stage 8C readiness report](frontend/STAGE_8C_FINAL_READINESS_REPORT.md)
