@@ -7,7 +7,7 @@
 ![API](https://img.shields.io/badge/API-v0.7.0-00796B)
 ![Campus demo](https://img.shields.io/badge/Campus_demo-Simulated_catalog-D97706)
 
-**[▶ Watch the BiteSync demo](docs/bitesync-demo.mp4)** · 4:01 · [Download MP4](https://github.com/tamilvanan0916/BiteSync/raw/refs/heads/main/docs/bitesync-demo.mp4)
+**[▶ Watch the BiteSync demo on YouTube](https://youtu.be/fLapM0RF9EU)**
 
 [How it works](#how-it-works) · [Architecture](#architecture) · [Run locally](#run-locally) · [Verification](#verification) · [Team](#team)
 
